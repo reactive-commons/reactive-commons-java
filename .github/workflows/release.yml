@@ -9,8 +9,6 @@ on:
 jobs:
   semantic-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
-    # semantic-release writes the release with PA_TOKEN; the tag is pushed with the workflow
-    # token that the checkout keeps, so it needs to write contents
     permissions:
       contents: write
     runs-on: ubuntu-latest
