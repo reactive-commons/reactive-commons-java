@@ -1,9 +1,34 @@
 name: release
+# Run by hand on master to make a release: semantic-release reads the commits since
+# the last tag and publishes the GitHub release. Publishing a release, by semantic-release or by
+# hand, publishes the library with the version of its tag
 on:
+  workflow_dispatch:
   release:
     types: [ released, prereleased ]
 jobs:
+  semantic-release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    # semantic-release writes the release with PA_TOKEN; the tag is pushed with the workflow
+    # token that the checkout keeps, so it needs to write contents
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up NodeJS
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - name: Set up Semantic Release
+        run: npm -g install @semantic-release/git semantic-release
+      - name: Semantic Release
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.PA_TOKEN }}
+
   release:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
