@@ -34,25 +34,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow main.yml --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "") \(.conclusion // "")"')
+          # Commits that skip CI, such as the release bot's version commit, have no main.yml run:
+          # the release is judged on the nearest earlier commit that ran it
+          skips_ci() {
+            grep -qiE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: ?true$' <<< "$1"
+          }
+          sha=$SHA
+          for _ in $(seq 20); do
+            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.message)
+            skips_ci "$message" || break
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.parents[0].sha // ""')
+            if [ -z "$sha" ]; then
+              echo "::error::No commit before $SHA ran main.yml"
+              exit 1
+            fi
+          done
+          if skips_ci "$message"; then
+            echo "::error::The last 20 commits before $SHA skip CI"
+            exit 1
+          fi
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow main.yml --branch master --commit "$sha" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "") \(.conclusion // "")"')
           status=${run% *}
           conclusion=${run#* }
-          if [ -n "$status" ] && [ "$status" != "completed" ]; then
-            echo "::error::main.yml is still running on $SHA ($status); start the release once it has passed"
+          if [ -z "$status" ]; then
+            echo "::error::main.yml has not run on $sha"
             exit 1
           fi
-          if [ -z "$status" ]; then
-            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq .commit.message)
-            case "$message" in *"[skip ci]"*) exit 0 ;; esac
+          if [ "$status" != "completed" ]; then
+            echo "::error::main.yml is still running on $sha ($status); start the release once it has passed"
+            exit 1
           fi
           if [ "$conclusion" != "success" ]; then
-            if [ -z "$status" ]; then
-              echo "::error::main.yml has not run on $SHA"
-            else
-              echo "::error::main.yml did not pass on $SHA (conclusion: $conclusion)"
-            fi
+            echo "::error::main.yml did not pass on $sha (conclusion: $conclusion)"
             exit 1
           fi
+          echo "main.yml passed on $sha"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up NodeJS
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
