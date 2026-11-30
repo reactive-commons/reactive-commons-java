@@ -4,15 +4,30 @@ name: release
 # hand, publishes the library with the version of its tag
 on:
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only show the next version and its notes, without releasing"
+        type: boolean
+        default: false
   release:
     types: [ released, prereleased ]
 jobs:
   semantic-release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - name: Check the branch
+        if: github.ref != 'refs/heads/master'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          echo "::error::Releases are only made from master, not from $REF_NAME"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up NodeJS
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -21,7 +36,7 @@ jobs:
       - name: Set up Semantic Release
         run: npm ci --ignore-scripts
       - name: Semantic Release
-        run: npx semantic-release
+        run: npx semantic-release ${{ inputs.dry-run && '--dry-run' || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.PA_TOKEN }}
 
@@ -65,6 +80,7 @@ jobs:
           push-branch: 'master'
           commit-message: 'Automatic docs and changelog generation [skip ci]'
           force-add: 'true'
+          rebase: 'true'
           files: CHANGELOG.md gradle.properties
           name: ${{ github.actor }}
           email: ${{ github.actor }}@users.noreply.github.com
