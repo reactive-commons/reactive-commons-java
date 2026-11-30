@@ -34,13 +34,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          conclusion=$(gh run list -R "$GITHUB_REPOSITORY" --workflow main.yml --commit "$SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion // ""')
-          if [ -z "$conclusion" ]; then
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow main.yml --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "") \(.conclusion // "")"')
+          status=${run% *}
+          conclusion=${run#* }
+          if [ -n "$status" ] && [ "$status" != "completed" ]; then
+            echo "::error::main.yml is still running on $SHA ($status); start the release once it has passed"
+            exit 1
+          fi
+          if [ -z "$status" ]; then
             message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq .commit.message)
             case "$message" in *"[skip ci]"*) exit 0 ;; esac
           fi
           if [ "$conclusion" != "success" ]; then
-            echo "::error::main.yml has not passed on $SHA (conclusion: ${conclusion:-none})"
+            if [ -z "$status" ]; then
+              echo "::error::main.yml has not run on $SHA"
+            else
+              echo "::error::main.yml did not pass on $SHA (conclusion: $conclusion)"
+            fi
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
