@@ -1,18 +1,97 @@
 name: release
+# Run by hand on master to make a release: semantic-release reads the commits since
+# the last tag and publishes the GitHub release. Publishing a release, by semantic-release or by
+# hand, publishes the library with the version of its tag
 on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only show the next version and its notes, without releasing"
+        type: boolean
+        default: false
   release:
     types: [ released, prereleased ]
 jobs:
-  release:
+  semantic-release:
+    if: github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: release-${{ github.ref }}-${{ inputs.dry-run }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Check the branch
+        if: github.ref != 'refs/heads/master'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          echo "::error::Releases are only made from master, not from $REF_NAME"
+          exit 1
+      - name: Check that CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Commits that skip CI, such as the release bot's version commit, have no main.yml run:
+          # the release is judged on the nearest earlier commit that ran it
+          skips_ci() {
+            grep -qiE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: ?true$' <<< "$1"
+          }
+          sha=$SHA
+          for _ in $(seq 20); do
+            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.message)
+            skips_ci "$message" || break
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.parents[0].sha // ""')
+            if [ -z "$sha" ]; then
+              echo "::error::No commit before $SHA ran main.yml"
+              exit 1
+            fi
+          done
+          if skips_ci "$message"; then
+            echo "::error::The last 20 commits before $SHA skip CI"
+            exit 1
+          fi
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow main.yml --branch master --commit "$sha" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "") \(.conclusion // "")"')
+          status=${run% *}
+          conclusion=${run#* }
+          if [ -z "$status" ]; then
+            echo "::error::main.yml has not run on $sha"
+            exit 1
+          fi
+          if [ "$status" != "completed" ]; then
+            echo "::error::main.yml is still running on $sha ($status); start the release once it has passed"
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::main.yml did not pass on $sha (conclusion: $conclusion)"
+            exit 1
+          fi
+          echo "main.yml passed on $sha"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up NodeJS
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Set up Semantic Release
+        run: npm ci --ignore-scripts
+      - name: Semantic Release
+        run: npx semantic-release ${{ inputs.dry-run && '--dry-run' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.PA_TOKEN }}
+
+  release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set env
         run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/v}" >> $GITHUB_ENV
       - name: Upgrade Gradle.properties
         run: sed -i 's/version=.*/version=${{ env.RELEASE_VERSION }}/g' gradle.properties
       - name: Generate Changelog
-        uses: heinrichreimer/github-changelog-generator-action@v2.4
+        uses: heinrichreimer/github-changelog-generator-action@e60b5a2bd9fcd88dadf6345ff8327863fb8b490f # v2.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           pullRequests: true
@@ -21,7 +100,7 @@ jobs:
           issuesWoLabels: true
           stripGeneratorNotice: true
       - name: Set up JDK 25
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
@@ -36,12 +115,13 @@ jobs:
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.MAVEN_USERNAME }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.MAVEN_PASSWORD }}
       - name: Push Changelog
-        uses: github-actions-x/commit@v2.9
+        uses: github-actions-x/commit@722d56b8968bf00ced78407bbe2ead81062d8baa # v2.9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           push-branch: 'master'
           commit-message: 'Automatic docs and changelog generation [skip ci]'
           force-add: 'true'
+          rebase: 'true'
           files: CHANGELOG.md gradle.properties
           name: ${{ github.actor }}
           email: ${{ github.actor }}@users.noreply.github.com
