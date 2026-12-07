@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.AsyncQuery;
@@ -33,6 +34,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * query still waiting in its queue once its caller stopped waiting must never be handled.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class QueryReplyTimeoutRabbitContainerTest {
 
@@ -102,7 +104,7 @@ class QueryReplyTimeoutRabbitContainerTest {
                     .count()
                     .block(Duration.ofSeconds(QUERIES * 6L));
 
-            System.out.printf("[REAL BROKER] queries of %d ms with a reply timeout of %d ms: answered=%d/%d%n",
+            log.info("[REAL BROKER] queries of {} ms with a reply timeout of {} ms: answered={}/{}",
                     HANDLER_DURATION.toMillis(), REPLY_TIMEOUT.toMillis(), answered, QUERIES);
             assertThat(answered).as("queries answered within their reply timeout").isEqualTo(QUERIES);
         }
@@ -149,8 +151,8 @@ class QueryReplyTimeoutRabbitContainerTest {
             boolean settled = eventually(() -> messages(queue) == 0 && messages(queue + ".DLQ") <= 0);
             // nothing is handled late
             await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> executions.get() == 0);
-            System.out.printf("[REAL BROKER] expired query (%s): left in the queue=%d, executions=%d%n",
-                    prefix, messages(queue), executions.get());
+            log.info("[REAL BROKER] expired query ({}): left in the queue={}, executions={}", prefix, messages(queue),
+                    executions.get());
 
             assertThat(settled).as("not left in the queues").isTrue();
             assertThat(executions.get()).as("never handled").isZero();

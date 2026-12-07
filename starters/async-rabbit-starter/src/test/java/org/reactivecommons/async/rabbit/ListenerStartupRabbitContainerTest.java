@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -31,6 +32,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * application context created and initialized every bean, never while it is being refreshed.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ListenerStartupRabbitContainerTest {
 
@@ -86,8 +88,7 @@ class ListenerStartupRabbitContainerTest {
                 new Scenario("boot", false, false), StartupHandlers.class, ListenEvents.class,
                 LateInitialization.class)) {
             boolean initializedFirst = initializedWhenHandled.get(20, TimeUnit.SECONDS);
-            System.out.println("[REAL BROKER] waiting message handled with the application initialized="
-                    + initializedFirst);
+            log.info("[REAL BROKER] waiting message handled with the application initialized={}", initializedFirst);
 
             assertThat(initializedFirst).as("handled once every bean is initialized").isTrue();
         }

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.rabbit.RabbitScenarioSupport.Scenario;
 import org.slf4j.LoggerFactory;
@@ -27,6 +28,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * floods the log of the application (and its alerts) during the whole outage.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConnectionRetryLoggingRabbitContainerTest {
 
@@ -55,8 +57,8 @@ class ConnectionRetryLoggingRabbitContainerTest {
                 .filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
                 .toList();
         long withStackTrace = failures.stream().filter(event -> event.getThrowableProxy() != null).count();
-        System.out.printf("[REAL BROKER] %d s refusing the connections: %d warnings or errors logged about them, %d "
-                + "with a stack trace%n", OUTAGE.toSeconds(), failures.size(), withStackTrace);
+        log.info("[REAL BROKER] {} s refusing the connections: {} warnings or errors logged about them, {} with a "
+                + "stack trace", OUTAGE.toSeconds(), failures.size(), withStackTrace);
         // the publishing and the consuming connections: the first failure of each one, with its stack trace
         assertThat(withStackTrace).as("failed attempts logged with a stack trace").isLessThanOrEqualTo(2);
         assertThat(failures).as("failed attempts logged as warnings or errors").hasSizeLessThanOrEqualTo(2);

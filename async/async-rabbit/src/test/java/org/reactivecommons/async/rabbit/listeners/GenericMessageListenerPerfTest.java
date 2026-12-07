@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit.listeners;
 
 import com.rabbitmq.client.*;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import java.util.stream.IntStream;
 import static org.mockito.Mockito.when;
 
 
+@Slf4j
 @ExtendWith(MockitoExtension.class)
 class GenericMessageListenerPerfTest {
 
@@ -77,9 +79,9 @@ class GenericMessageListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(65);
         }
@@ -98,9 +100,9 @@ class GenericMessageListenerPerfTest {
         final long end = System.currentTimeMillis();
         final long total = end - init;
         final double microsPerLookup = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerLookup + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerLookup);
     }
 
     private Flux<AcknowledgableDelivery> createSource(int count) {

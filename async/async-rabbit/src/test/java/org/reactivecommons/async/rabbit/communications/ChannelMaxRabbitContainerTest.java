@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.communications;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * {@link NullPointerException} raised further on.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ChannelMaxRabbitContainerTest {
 
@@ -64,7 +66,7 @@ class ChannelMaxRabbitContainerTest {
 
         Throwable error = catchThrowable(() -> receiver.consumeAutoAck(queue).blockFirst(Duration.ofSeconds(10)));
 
-        System.out.printf("[REAL BROKER] consuming at channel_max: %s%n", error);
+        log.info("[REAL BROKER] consuming at channel_max: {}", String.valueOf(error));
         receiver.close();
         assertFailsSayingWhy(error);
     }
@@ -75,7 +77,7 @@ class ChannelMaxRabbitContainerTest {
 
         Throwable error = catchThrowable(() -> sender.send(Mono.just(message())).block(Duration.ofSeconds(10)));
 
-        System.out.printf("[REAL BROKER] publishing at channel_max: %s%n", error);
+        log.info("[REAL BROKER] publishing at channel_max: {}", String.valueOf(error));
         sender.close();
         assertFailsSayingWhy(error);
     }
@@ -88,7 +90,7 @@ class ChannelMaxRabbitContainerTest {
 
         Throwable error = catchThrowable(() -> sender.send(Mono.just(message())).block(Duration.ofSeconds(10)));
 
-        System.out.printf("[REAL BROKER] publishing from a channel pool at channel_max: %s%n", error);
+        log.info("[REAL BROKER] publishing from a channel pool at channel_max: {}", String.valueOf(error));
         sender.close();
         assertFailsSayingWhy(error);
     }

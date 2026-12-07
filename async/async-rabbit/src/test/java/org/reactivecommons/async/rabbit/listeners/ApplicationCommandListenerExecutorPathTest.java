@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.listeners;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Delivery;
 import com.rabbitmq.client.Envelope;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
 import org.reactivecommons.async.commons.DiscardNotifier;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.verify;
  * Resolution of the handler path of a command. It runs for every message on the consumer dispatch thread, before
  * the handler deserializes the whole body again, so it must not build the full JSON tree of the message.
  */
+@Slf4j
 class ApplicationCommandListenerExecutorPathTest {
 
     private static final JsonMapper MAPPER = new JsonMapper();
@@ -148,8 +150,8 @@ class ApplicationCommandListenerExecutorPathTest {
 
         long fullParse = bestOf(() -> MAPPER.readValue(message.getBody(), JsonNode.class));
         long pathResolution = bestOf(() -> listener.getExecutorPath(delivery));
-        System.out.printf("[PERF] large command (%d bytes): full JSON tree %d us, path resolution %d us%n",
-                body.length(), fullParse / 1_000, pathResolution / 1_000);
+        log.info("[PERF] large command ({} bytes): full JSON tree {} us, path resolution {} us", body.length(),
+                fullParse / 1_000, pathResolution / 1_000);
 
         assertThat(pathResolution).as("path resolution (ns) vs full parse (ns)").isLessThan(fullParse / 5);
     }

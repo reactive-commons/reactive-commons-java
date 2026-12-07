@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -38,6 +39,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * listeners need.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class HandlerPoolIsolationRabbitContainerTest {
 
@@ -101,9 +103,9 @@ class HandlerPoolIsolationRabbitContainerTest {
                     .block(Duration.ofSeconds(30))
                     .intValue();
 
-            System.out.printf("[REAL BROKER] %d event handlers blocking %d s each (blocked now=%d): queries answered "
-                            + "within %d ms = %d/%d%n", BLOCKING_EVENTS, BLOCKING.toSeconds(), BLOCKED.get(),
-                    REPLY_TIMEOUT.toMillis(), answered, QUERIES);
+            log.info("[REAL BROKER] {} event handlers blocking {} s each (blocked now={}): queries answered within {} "
+                    + "ms = {}/{}", BLOCKING_EVENTS, BLOCKING.toSeconds(), BLOCKED.get(), REPLY_TIMEOUT.toMillis(),
+                    answered, QUERIES);
             assertThat(answered).as("queries answered within their reply timeout").isEqualTo(QUERIES);
         }
     }

@@ -1,5 +1,6 @@
 package org.reactivecommons.test;
 
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
@@ -20,6 +21,7 @@ import java.util.concurrent.Semaphore;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+@Slf4j
 @SpringBootTest
 class DirectGatewayPerfTest {
 
@@ -76,7 +78,7 @@ class DirectGatewayPerfTest {
 
         final long init = System.currentTimeMillis();
         subs.forEach(Mono::subscribe);
-        System.out.println("Wait for publish");
+        log.info("Wait for publish");
         semaphore.acquire(channels);
         final long end = System.currentTimeMillis();
 
@@ -86,10 +88,10 @@ class DirectGatewayPerfTest {
 
     private void assertMessageThroughput(long total, long messageCount, int reqMicrosPerMessage) {
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
-        System.out.println("Throughput: " + Math.round(messageCount / (total / 1000.0)) + " Msg/Seg");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
+        log.info("Throughput: {} Msg/Seg", Math.round(messageCount / (total / 1000.0)));
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(reqMicrosPerMessage);
         }

@@ -1,5 +1,6 @@
 package org.reactivecommons.async.kafka;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -34,6 +35,7 @@ import static org.reactivecommons.async.kafka.KafkaScenarioSupport.threads;
  * connects and authenticates against the cluster and keeps a network thread and its buffers for nothing.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConsumerOnlyKafkaContainerTest {
 
@@ -71,8 +73,7 @@ class ConsumerOnlyKafkaContainerTest {
             await().atMost(Duration.ofSeconds(30)).until(() -> RECEIVED.contains("consumed-1"));
 
             List<String> producers = threads("consumer-only", PRODUCER_THREAD);
-            System.out.printf("[REAL BROKER] consumer-only service: received=%s, producer threads=%s%n",
-                    RECEIVED, producers);
+            log.info("[REAL BROKER] consumer-only service: received={}, producer threads={}", RECEIVED, producers);
             assertThat(producers).as("producer threads of a service that only consumes").isEmpty();
         }
     }

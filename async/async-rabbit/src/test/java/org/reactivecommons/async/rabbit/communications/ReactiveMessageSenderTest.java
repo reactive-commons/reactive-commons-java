@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -69,6 +70,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@Slf4j
 @SuppressWarnings("unchecked")
 @ExtendWith(MockitoExtension.class)
 class ReactiveMessageSenderTest {
@@ -201,8 +203,8 @@ class ReactiveMessageSenderTest {
                     .get(5, TimeUnit.SECONDS);
             long completedAfterMs = Duration.ofNanos(System.nanoTime() - registeredAt).toMillis();
 
-            System.out.printf("hand-overs of %d messages waiting 1 s for a flow: %d, completed %d ms after the flows "
-                    + "registered%n", messages, handOversWhileWaiting, completedAfterMs);
+            log.info("hand-overs of {} messages waiting 1 s for a flow: {}, completed {} ms after the flows registered",
+                    messages, handOversWhileWaiting, completedAfterMs);
             assertThat(handOversWhileWaiting).as("hand-overs while no flow is available").isLessThanOrEqualTo(messages);
             assertThat(completedAfterMs).as("time to publish once a flow is registered").isLessThan(2_000);
         }

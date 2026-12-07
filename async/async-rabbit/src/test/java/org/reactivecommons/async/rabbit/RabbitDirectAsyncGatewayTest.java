@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -55,6 +56,7 @@ import static org.reactivecommons.async.commons.Headers.CORRELATION_ID;
 import static org.reactivecommons.async.commons.Headers.REPLY_ID;
 
 
+@Slf4j
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("unchecked")
 class RabbitDirectAsyncGatewayTest {
@@ -124,9 +126,9 @@ class RabbitDirectAsyncGatewayTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             assertThat(microsPerMessage).isLessThan(150);
         }

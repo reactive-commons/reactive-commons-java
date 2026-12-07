@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
 import io.micrometer.core.instrument.MeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.HandlerRegistry;
@@ -49,6 +50,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * sends {@code connection.blocked} / {@code connection.unblocked} and the client's {@code BlockedListener} drives the
  * {@link ConnectionBlockedState}. Skipped when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConnectionBlockedRealAlarmRabbitContainerTest {
 
@@ -154,8 +156,7 @@ class ConnectionBlockedRealAlarmRabbitContainerTest {
         rabbitmqctl("set_vm_memory_high_watermark", "0.4"); // releases the hung close, if any
         closer.join(Duration.ofSeconds(30).toMillis());
         senderLog.detachAppender(abortWarnings);
-        System.out.println("[CLOSE] context closed while blocked in " + closeMs + " ms, abort warnings: "
-                + aborts.size());
+        log.info("[CLOSE] context closed while blocked in {} ms, abort warnings: {}", closeMs, aborts.size());
 
         assertThat(hung).as("context close still running 30 s after it started while blocked").isFalse();
         assertThat(aborts).as("the blocked connection is aborted once, not once per flow").hasSize(1);
@@ -262,8 +263,8 @@ class ConnectionBlockedRealAlarmRabbitContainerTest {
                     .until(() -> acks(registry) - acksBefore <= 2);
             // besides the flood: the emit that triggered the block (unknown outcome) and the one that succeeded
             double lateAcks = acks(registry) - acksBefore;
-            System.out.println("[FLOOD] " + messages + " sends in " + floodMs + " ms, slowest " + slowest
-                    + " ms, outcomes " + byOutcome + ", confirmed by the broker afterwards " + lateAcks);
+            log.info("[FLOOD] {} sends in {} ms, slowest {} ms, outcomes {}, confirmed by the broker afterwards {}",
+                    messages, floodMs, slowest, byOutcome, lateAcks);
 
             assertThat(byOutcome).containsOnlyKeys("SendFailureBrokerBlockedException");
             assertThat(slowest).as("fail-fast duration").isLessThan(1_000);

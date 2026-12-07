@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
@@ -31,6 +32,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * ones instead of keeping on with the closed ones until it is restarted.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConnectionWithoutRecoveryRabbitContainerTest {
 
@@ -81,9 +83,8 @@ class ConnectionWithoutRecoveryRabbitContainerTest {
                 send(gateway).timeout(Duration.ofSeconds(5)).onErrorResume(error -> Mono.empty()).block();
                 return HANDLED.get() > 1;
             });
-            System.out.printf("[REAL BROKER] connections closed without automatic recovery: handled again=%s, "
-                    + "connections of the application=%d%n", handledAgain, RabbitScenarioSupport.connectionsOf(RABBIT,
-                    PREFIX + "-"));
+            log.info("[REAL BROKER] connections closed without automatic recovery: handled again={}, connections of "
+                    + "the application={}", handledAgain, RabbitScenarioSupport.connectionsOf(RABBIT, PREFIX + "-"));
             assertThat(handledAgain).as("a command sent after the connections were closed is handled").isTrue();
         }
     }

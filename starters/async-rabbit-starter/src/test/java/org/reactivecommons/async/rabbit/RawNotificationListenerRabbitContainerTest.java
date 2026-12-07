@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -30,6 +31,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * RabbitMQ broker: the handler must receive the notifications, as the raw handlers of the events do.
  * The test is skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class RawNotificationListenerRabbitContainerTest {
 
@@ -74,8 +76,8 @@ class RawNotificationListenerRabbitContainerTest {
                         return !RECEIVED.isEmpty();
                     }));
 
-            System.out.printf("[REAL BROKER] notifications received by the raw handler within %d s: %d%n",
-                    WAIT.toSeconds(), RECEIVED.size());
+            log.info("[REAL BROKER] notifications received by the raw handler within {} s: {}", WAIT.toSeconds(),
+                    RECEIVED.size());
             assertThat(timeout).as("a notification received by the raw handler").isNull();
         }
     }

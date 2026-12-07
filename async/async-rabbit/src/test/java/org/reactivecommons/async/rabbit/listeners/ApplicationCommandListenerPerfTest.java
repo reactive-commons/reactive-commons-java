@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.listeners;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Delivery;
 import com.rabbitmq.client.Envelope;
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ import java.util.stream.IntStream;
 import static org.reactivecommons.async.api.HandlerRegistry.DEFAULT_DOMAIN;
 import static reactor.core.publisher.Flux.range;
 
+@Slf4j
 @ExtendWith(MockitoExtension.class)
 class ApplicationCommandListenerPerfTest {
 
@@ -124,9 +126,9 @@ class ApplicationCommandListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / MESSAGE_COUNT) * 1000;
-        System.out.println("Message count: " + MESSAGE_COUNT);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", MESSAGE_COUNT);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(75);
         }
@@ -146,7 +148,7 @@ class ApplicationCommandListenerPerfTest {
         );
         Flux<AcknowledgableDelivery> messageFlux = createSource(MESSAGE_COUNT);
         TestUtils.instructSafeReceiverMock(receiver, messageFlux);
-        System.out.println("Permits before: " + semaphore.availablePermits());
+        log.info("Permits before: {}", semaphore.availablePermits());
         final long init = System.currentTimeMillis();
         messageListener.startListener();
         awaitPermits(MESSAGE_COUNT);
@@ -154,9 +156,9 @@ class ApplicationCommandListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / MESSAGE_COUNT) * 1000;
-        System.out.println("Message count: " + MESSAGE_COUNT);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", MESSAGE_COUNT);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(120);
         }
@@ -206,7 +208,7 @@ class ApplicationCommandListenerPerfTest {
 
         TestUtils.instructSafeReceiverMock(receiver, messageFlux);
 
-        System.out.println("Permits before: " + semaphore.availablePermits());
+        log.info("Permits before: {}", semaphore.availablePermits());
         final long init = System.currentTimeMillis();
         messageListener.startListener();
         awaitPermits(messageCount);
@@ -214,9 +216,9 @@ class ApplicationCommandListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(2000);
         }
@@ -235,7 +237,7 @@ class ApplicationCommandListenerPerfTest {
 
         TestUtils.instructSafeReceiverMock(receiver, messageFlux);
 
-        System.out.println("Permits before: " + semaphore.availablePermits());
+        log.info("Permits before: {}", semaphore.availablePermits());
         final long init = System.currentTimeMillis();
         messageListener.startListener();
         awaitPermits(messageCount);
@@ -243,9 +245,9 @@ class ApplicationCommandListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(4350);
         }
@@ -264,7 +266,7 @@ class ApplicationCommandListenerPerfTest {
 
         TestUtils.instructSafeReceiverMock(receiver, messageFlux);
 
-        System.out.println("Permits before: " + semaphore.availablePermits());
+        log.info("Permits before: {}", semaphore.availablePermits());
         final long init = System.currentTimeMillis();
         messageListener.startListener();
         awaitPermits(messageCount);
@@ -272,9 +274,9 @@ class ApplicationCommandListenerPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(2200);
         }
