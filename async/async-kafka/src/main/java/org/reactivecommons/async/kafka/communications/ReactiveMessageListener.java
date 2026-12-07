@@ -1,7 +1,6 @@
 package org.reactivecommons.async.kafka.communications;
 
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.apache.kafka.common.TopicPartition;
 import org.reactivecommons.async.kafka.listeners.KafkaListenerMetrics;
 import org.reactivecommons.async.kafka.validation.NoOpSchemaValidator;
@@ -12,6 +11,7 @@ import reactor.kafka.receiver.ReceiverOptions;
 import reactor.kafka.receiver.ReceiverPartition;
 import reactor.kafka.receiver.ReceiverRecord;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +24,6 @@ import static org.apache.kafka.clients.consumer.ConsumerConfig.GROUP_ID_CONFIG;
 import static org.apache.kafka.clients.consumer.ConsumerConfig.GROUP_INSTANCE_ID_CONFIG;
 
 
-@RequiredArgsConstructor
 public class ReactiveMessageListener {
     private final ReceiverOptions<String, byte[]> receiverOptions;
     @Getter
@@ -34,6 +33,11 @@ public class ReactiveMessageListener {
      */
     @Getter
     private final KafkaListenerMetrics metrics;
+    /**
+     * Maximum time each attempt of a handler may run, {@code null} for no timeout.
+     */
+    @Getter
+    private final Duration handlerTimeout;
     /**
      * Numbers the consumers, so that each one gets a {@code client.id} of its own (see {@link #withClientId}).
      */
@@ -45,6 +49,22 @@ public class ReactiveMessageListener {
 
     public ReactiveMessageListener(ReceiverOptions<String, byte[]> receiverOptions, SchemaValidator schemaValidator) {
         this(receiverOptions, schemaValidator, KafkaListenerMetrics.NONE);
+    }
+
+    public ReactiveMessageListener(ReceiverOptions<String, byte[]> receiverOptions, SchemaValidator schemaValidator,
+                                   KafkaListenerMetrics metrics) {
+        this(receiverOptions, schemaValidator, metrics, null);
+    }
+
+    /**
+     * @param handlerTimeout maximum time each attempt of a handler may run, {@code null} for no timeout
+     */
+    public ReactiveMessageListener(ReceiverOptions<String, byte[]> receiverOptions, SchemaValidator schemaValidator,
+                                   KafkaListenerMetrics metrics, Duration handlerTimeout) {
+        this.receiverOptions = receiverOptions;
+        this.schemaValidator = schemaValidator;
+        this.metrics = metrics;
+        this.handlerTimeout = handlerTimeout;
     }
 
     /**

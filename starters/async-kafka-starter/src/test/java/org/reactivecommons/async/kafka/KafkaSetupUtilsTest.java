@@ -12,6 +12,7 @@ import org.apache.kafka.common.config.SslConfigs;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.reactivecommons.async.kafka.communications.ReactiveMessageListener;
 import org.reactivecommons.async.kafka.communications.topology.TopologyCreator;
 import org.reactivecommons.async.kafka.config.KafkaProperties;
 import org.reactivecommons.async.kafka.config.KafkaReceiverOptionsCustomizer;
@@ -406,5 +407,17 @@ class KafkaSetupUtilsTest {
                 .map(Thread::getName)
                 .filter(name -> name.startsWith("kafka-producer-network-thread"))
                 .collect(Collectors.toSet());
+    }
+
+    @Test
+    void shouldGiveTheListenerTheHandlerTimeoutOfTheDomain() {
+        AsyncKafkaProps props = new AsyncKafkaProps();
+        props.setHandlerTimeout(Duration.ofSeconds(30));
+
+        ReactiveMessageListener listener = KafkaSetupUtils.createMessageListener(props, NoOpSchemaValidator.INSTANCE);
+
+        assertThat(listener.getHandlerTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(KafkaSetupUtils.createMessageListener(new AsyncKafkaProps(), NoOpSchemaValidator.INSTANCE)
+                .getHandlerTimeout()).isNull();
     }
 }

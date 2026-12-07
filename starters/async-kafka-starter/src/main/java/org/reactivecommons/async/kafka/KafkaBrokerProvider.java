@@ -98,6 +98,7 @@ public final class KafkaBrokerProvider implements BrokerProvider<AsyncKafkaProps
         this.topologyCreator = components.topologyCreator();
         this.releaseDiscardProvider = releaseDiscardProvider;
         retryPolicy(domain, props); // an invalid retry setting fails the startup, before any listener is registered
+        checkHandlerTimeout(domain, props);
         // Threads are only created when the listeners need them
         this.schedulers = KafkaListenerSchedulers.create("kafka-listeners-" + domain);
     }
@@ -126,6 +127,17 @@ public final class KafkaBrokerProvider implements BrokerProvider<AsyncKafkaProps
         }
         return RetryPolicies.of(domain, withDLQRetry, maxRetries, retryDelay, props.getRetryDelayMultiplier(),
                 props.getMaxRetryDelay());
+    }
+
+    /**
+     * @throws InvalidConfigurationException when {@code handlerTimeout} is set but not positive
+     */
+    static void checkHandlerTimeout(String domain, AsyncKafkaProps props) {
+        Duration handlerTimeout = props.getHandlerTimeout();
+        if (handlerTimeout != null && (handlerTimeout.isZero() || handlerTimeout.isNegative())) {
+            throw new InvalidConfigurationException("Domain " + domain + ": handlerTimeout must be positive, or "
+                    + "unset for no timeout, but it is " + handlerTimeout);
+        }
     }
 
     public String domain() {

@@ -14,6 +14,7 @@ import org.reactivecommons.async.commons.DiscardNotifier;
 import org.reactivecommons.async.commons.ListenerContext;
 import org.reactivecommons.async.commons.RetryPolicy;
 import org.reactivecommons.async.commons.communications.Message;
+import org.reactivecommons.async.commons.exceptions.HandlerTimeoutException;
 import org.reactivecommons.async.commons.exceptions.MessageConversionException;
 import org.reactivecommons.async.commons.ext.CustomReporter;
 import org.reactivecommons.async.kafka.KafkaDlqHeaders;
@@ -31,6 +32,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -469,6 +472,105 @@ class GenericMessageListenerTest {
     }
 
     @Test
+    void shouldFailEachAttemptThatOutlastsTheHandlerTimeout() {
+        // Arrange
+        KafkaListenerMetrics metrics = givenAHandlerTimeout(Duration.ofMillis(100));
+        CustomReporter reporter = reporter();
+        AtomicInteger attempts = new AtomicInteger();
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 1, 10), mock(DiscardNotifier.class), reporter), message -> {
+            attempts.incrementAndGet();
+            return Mono.never();
+        });
+        // Act
+        sampleListener.startListener(topologyCreator);
+        // Assert: retried once, then discarded
+        try {
+            verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+            assertThat(reportedFailure(reporter)).isInstanceOf(HandlerTimeoutException.class);
+            assertThat(attempts).as("first attempt + 1 retry").hasValue(2);
+            verify(metrics, times(2)).handlerTimedOut("topic");
+            verify(metrics, times(2)).handlerFailed("topic");
+        } finally {
+            sampleListener.stop();
+        }
+    }
+
+    @Test
+    void shouldInterruptAHandlerBlockedPastItsTimeout() {
+        // Arrange
+        givenAHandlerTimeout(Duration.ofMillis(100));
+        AtomicBoolean interrupted = new AtomicBoolean();
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter()),
+                message -> Mono.fromCallable(() -> {
+                    try {
+                        Thread.sleep(TIMEOUT.multipliedBy(2).toMillis()); // a blocking call without its own timeout
+                    } catch (InterruptedException e) {
+                        interrupted.set(true);
+                        throw e;
+                    }
+                    return "done";
+                }));
+        // Act
+        sampleListener.startListener(topologyCreator);
+        // Assert
+        try {
+            verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+            await().atMost(TIMEOUT).untilTrue(interrupted);
+        } finally {
+            sampleListener.stop();
+        }
+    }
+
+    @Test
+    void shouldNotCountATimeoutRaisedByTheHandlerAsAHandlerTimeout() {
+        // Arrange
+        KafkaListenerMetrics metrics = givenAHandlerTimeout(Duration.ofSeconds(30));
+        CustomReporter reporter = reporter();
+        TimeoutException failure = new TimeoutException("a downstream call of the handler timed out");
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter),
+                message -> Mono.error(failure));
+        // Act
+        sampleListener.startListener(topologyCreator);
+        // Assert
+        try {
+            verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+            assertThat(reportedFailure(reporter)).isSameAs(failure);
+            verify(metrics).handlerFailed("topic");
+            verify(metrics, never()).handlerTimedOut(anyString());
+        } finally {
+            sampleListener.stop();
+        }
+    }
+
+    @Test
+    void shouldDrainOnceTheHandlerTimeoutCancelsAHungHandler() {
+        // Arrange: retried in place until it succeeds, so only the timeout ends the attempt
+        givenAHandlerTimeout(Duration.ofMillis(200));
+        ReceiverOffset offset = givenAReceivedMessage();
+        Sinks.Empty<Void> started = Sinks.empty();
+        SampleListener sampleListener = defaultRetryListener(message -> {
+            started.tryEmitEmpty();
+            return Mono.never();
+        });
+        sampleListener.startListener(topologyCreator);
+        StepVerifier.create(started.asMono()).expectComplete().verify(TIMEOUT);
+        // Act
+        StepVerifier.create(sampleListener.drain()).expectComplete().verify(TIMEOUT);
+        // Assert: left for the next consumer, not discarded
+        try {
+            verify(offset, never()).acknowledge();
+        } finally {
+            sampleListener.stop();
+        }
+    }
+
+    @Test
     void shouldDrainWithoutSkippingAMessageThatCannotBeSentToItsDlqYet() {
         // Arrange
         ReceiverOffset offset = givenAReceivedMessage();
@@ -486,6 +588,17 @@ class GenericMessageListenerTest {
         // Assert
         verify(offset, never()).acknowledge();
         sampleListener.stop();
+    }
+
+    /**
+     * The receiver gives the listeners the timeout of their handlers, and records what they report in the metrics
+     * returned.
+     */
+    private KafkaListenerMetrics givenAHandlerTimeout(Duration handlerTimeout) {
+        KafkaListenerMetrics metrics = mock(KafkaListenerMetrics.class);
+        when(receiver.getHandlerTimeout()).thenReturn(handlerTimeout);
+        when(receiver.getMetrics()).thenReturn(metrics);
+        return metrics;
     }
 
     private static CustomReporter reporter() {

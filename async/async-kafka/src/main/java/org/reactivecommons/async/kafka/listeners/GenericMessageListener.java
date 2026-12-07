@@ -10,6 +10,7 @@ import org.reactivecommons.async.commons.FallbackStrategy;
 import org.reactivecommons.async.commons.ListenerContext;
 import org.reactivecommons.async.commons.RetryPolicy;
 import org.reactivecommons.async.commons.communications.Message;
+import org.reactivecommons.async.commons.exceptions.HandlerTimeoutException;
 import org.reactivecommons.async.commons.exceptions.MessageConversionException;
 import org.reactivecommons.async.commons.ext.CustomReporter;
 import org.reactivecommons.async.commons.utils.LoggerSubscriber;
@@ -74,6 +75,10 @@ public abstract class GenericMessageListener {
     private final long maxRetries;
     private final Duration retryDelay;
     private final RetryPolicy retryPolicy;
+    /**
+     * Maximum time each attempt of a handler may run, {@code null} for no timeout.
+     */
+    private final Duration handlerTimeout;
     private final DiscardNotifier discardNotifier;
     private final String objectType;
     private final CustomReporter customReporter;
@@ -130,6 +135,7 @@ public abstract class GenericMessageListener {
         this.groupId = groupId;
         this.topics = topics;
         this.messageListener = context.listener();
+        this.handlerTimeout = positiveOrNull(messageListener == null ? null : messageListener.getHandlerTimeout());
         this.createTopology = context.createTopology();
         this.maxRetries = retryPolicy.maxRetries();
         this.retryDelay = Duration.ofMillis(retryPolicy.retryDelay());
@@ -140,6 +146,13 @@ public abstract class GenericMessageListener {
         this.customReporter = context.errorReporter();
         KafkaListenerMetrics listenerMetrics = messageListener == null ? null : messageListener.getMetrics();
         this.metrics = listenerMetrics == null ? KafkaListenerMetrics.NONE : listenerMetrics;
+    }
+
+    /**
+     * A timeout that is not positive means none.
+     */
+    private static Duration positiveOrNull(Duration timeout) {
+        return timeout == null || timeout.isZero() || timeout.isNegative() ? null : timeout;
     }
 
     private boolean hasRetries() {
@@ -202,6 +215,9 @@ public abstract class GenericMessageListener {
             log.info("Retrying a failed message {} times, {}, before discarding it", maxRetries, retrySchedule());
         } else {
             log.info("Retrying a failed message {} until it succeeds", retrySchedule());
+        }
+        if (handlerTimeout != null) {
+            log.info("Failing each attempt of a handler that runs longer than {}", handlerTimeout);
         }
 
         // Each subscription gets its own consumer, so its own flow control
@@ -499,8 +515,15 @@ public abstract class GenericMessageListener {
                     validateInbound(msj);
                     return handler.apply(message);
                 })
-                .transform(enrichPostProcess(message))
-                .doOnError(err -> metrics.handlerFailed(msj.topic()));
+                .transform(enrichPostProcess(message));
+        if (handlerTimeout != null) {
+            // Subscribed on its own task, so the cancel of the timeout interrupts a handler blocked on its thread. A
+            // dedicated type, so a TimeoutException raised by the handler itself is not counted as one
+            flow = flow.subscribeOn(scheduler)
+                    .timeout(handlerTimeout, Mono.error(() -> new HandlerTimeoutException(handlerTimeout)), scheduler)
+                    .doOnError(HandlerTimeoutException.class, err -> metrics.handlerTimedOut(msj.topic()));
+        }
+        flow = flow.doOnError(err -> metrics.handlerFailed(msj.topic()));
         if (hasRetries()) {
             flow = flow.retryWhen(retries(maxRetries, signal -> metrics.handlerRetried(msj.topic())))
                     // The failure of the last attempt, not the one of the retries, is reported and discarded
