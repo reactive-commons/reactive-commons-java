@@ -411,4 +411,24 @@ class KafkaBrokerProviderTest {
                 .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessageContaining("accounts").hasMessageContaining("retryDelay");
     }
+
+    @ParameterizedTest(name = "withDLQRetry={0}, maxRetries={1}")
+    @CsvSource({"false, -1", "false, 3", "true, 3"})
+    void shouldGrowTheDelayOfTheRetriesOfEveryStrategy(boolean withDLQRetry, int maxRetries) {
+        AsyncKafkaProps domainProps = AsyncKafkaProps.builder().withDLQRetry(withDLQRetry).maxRetries(maxRetries)
+                .retryDelay(500).retryDelayMultiplier(2.0).maxRetryDelay(8000).build();
+
+        RetryPolicy policy = KafkaBrokerProvider.retryPolicy("accounts", domainProps);
+
+        assertThat(policy).isEqualTo(new RetryPolicy(withDLQRetry, maxRetries, 500, 2.0, 8000));
+    }
+
+    @Test
+    void shouldRejectABackoffWithoutMaxRetryDelay() {
+        AsyncKafkaProps domainProps = AsyncKafkaProps.builder().retryDelayMultiplier(2.0).build();
+
+        assertThatThrownBy(() -> KafkaBrokerProvider.retryPolicy("accounts", domainProps))
+                .isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageContaining("accounts").hasMessageContaining("maxRetryDelay");
+    }
 }

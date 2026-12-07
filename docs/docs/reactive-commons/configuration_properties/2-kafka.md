@@ -22,7 +22,9 @@ reactive:
       app: # this is the name of the default domain
         withDLQRetry: false # if you want to have dlq topics with retries you can set it to true, you cannot change it after queues are created, because you will get an error, so you should delete topology before the change.
         maxRetries: -1 # -1 will be considered default value. When withDLQRetry is true, it will be retried 10 times. When withDLQRetry is false, it will be retried in place until it succeeds, see Retries of a failed message.
-        retryDelay: 1000 # interval for message retries, with and without DLQRetry
+        retryDelay: 1000 # interval for message retries, with and without DLQRetry; with a backoff, the delay before the first retry
+        retryDelayMultiplier: 1.0 # factor applied to the delay after each retry; 1 (the default) retries at a fixed retryDelay, see Retries of a failed message
+        maxRetryDelay: # longest delay before a retry, in milliseconds; required when retryDelayMultiplier is greater than 1
         checkExistingTopics: true # if you don't want to verify topic existence before send a record you can set it to false
         sendTimeout: 10s # how long a send waits for the broker to acknowledge its record before failing, see Publishing
         maxPendingSends: 10000 # how many sends may wait for their outcome at once; beyond it a send fails at once, see Publishing
@@ -455,13 +457,38 @@ not wait for it when it rebalances.
 The retries and the discard run on the threads of the listeners of the domain, never on the threads Reactor shares
 with the rest of the application (`Schedulers.parallel()`).
 
+### Backoff
+
+To space out the retries of a message, set `retryDelayMultiplier` greater than 1 and `maxRetryDelay`: the first retry
+waits `retryDelay`, and each next one waits `retryDelayMultiplier` times the previous delay, up to `maxRetryDelay`. It
+applies to every retry strategy above, since all of them retry in place.
+
+```yaml title="application.yaml"
+reactive:
+  commons:
+    kafka:
+      app:
+        maxRetries: 5
+        retryDelay: 1000
+        retryDelayMultiplier: 2
+        maxRetryDelay: 30000 # waits 1, 2, 4, 8 and 16 seconds
+```
+
+A short failure is retried quickly, and a longer outage of a dependency is given more time, with fewer attempts, before
+the message is discarded or sent to its `.dlq` topic. The messages after it in the same partition wait for it longer
+too, so keep `maxRetryDelay` as short as the outages you want to ride out. When the application stops, a message
+waiting for its next retry is not retried anymore: it is left uncommitted, so the next consumer gets it, and the
+shutdown does not wait out its delay.
+
 A discarded message is logged in a single `WARN` line with its topic, partition, offset, key, size and the class of the
 error. Its stack trace, its headers and its body may carry personal data or credentials, so they are only logged at
 `DEBUG` (logger `org.reactivecommons.async.kafka.listeners.GenericMessageListener`). A message that cannot be read is
 logged in a single `ERROR` line with its key, topic and size; its body only at `DEBUG` (logger
 `org.reactivecommons.async.commons.DLQDiscardNotifier`).
 
-The application fails to start when `maxRetries` is lower than -1 or `retryDelay` is negative.
+The application fails to start when `maxRetries` is lower than -1, `retryDelay` is negative,
+`retryDelayMultiplier` is lower than 1, or `retryDelayMultiplier` is greater than 1 and `maxRetryDelay` is missing or
+lower than `retryDelay`.
 
 A message is acknowledged once it is in its `.dlq` topic. While it cannot be sent there, it is kept and sent again,
 every few seconds, so it is never lost. A domain event or a notification goes to `<name>.dlq`, and one that cannot be

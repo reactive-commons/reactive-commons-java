@@ -26,6 +26,8 @@ import org.reactivecommons.async.rabbit.listeners.ApplicationReplyListener;
 import org.reactivecommons.async.rabbit.listeners.GenericMessageListener;
 import org.reactivecommons.async.starter.broker.BrokerProvider;
 import org.reactivecommons.async.starter.config.health.RCHealth;
+import org.reactivecommons.async.starter.exceptions.InvalidConfigurationException;
+import org.reactivecommons.async.starter.props.RetryPolicies;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -49,6 +51,7 @@ public class RabbitMQBrokerProvider implements BrokerProvider<AsyncProps> {
     @Getter
     private final AsyncProps props;
     private final BrokerConfig config;
+    private final RetryPolicy retryPolicy;
     private final ReactiveReplyRouter router;
     private final RabbitJacksonMessageConverter converter;
     private final MeterRegistry meterRegistry;
@@ -95,6 +98,7 @@ public class RabbitMQBrokerProvider implements BrokerProvider<AsyncProps> {
         this.domain = domain;
         this.props = props;
         this.config = config;
+        this.retryPolicy = retryPolicy(domain, props);
         this.router = components.router();
         this.converter = components.converter();
         this.meterRegistry = components.meterRegistry();
@@ -193,11 +197,32 @@ public class RabbitMQBrokerProvider implements BrokerProvider<AsyncProps> {
     }
 
     /**
+     * The retry policy of the domain. Its delay can only grow for the local retries ({@code withDLQRetry} false and
+     * {@code maxRetries} 0 or more): with a DLQ the queue of retries delays every message by its fixed
+     * {@code retryDelay}, and a message requeued forever carries no count of its attempts.
+     *
+     * @throws InvalidConfigurationException when the backoff ({@code retryDelayMultiplier}, {@code maxRetryDelay}) is
+     *                                       out of range, or set for retries other than the local ones
+     */
+    static RetryPolicy retryPolicy(String domain, AsyncProps props) {
+        final boolean withDLQRetry = props.getWithDLQRetry();
+        final int maxRetries = props.getMaxRetries();
+        final RetryPolicy policy = RetryPolicies.of(domain, withDLQRetry, maxRetries, props.getRetryDelay(),
+                props.getRetryDelayMultiplier(), props.getMaxRetryDelay());
+        if (policy.hasBackoff() && (withDLQRetry || maxRetries == -1)) {
+            throw new InvalidConfigurationException("Domain " + domain + ": retryDelayMultiplier greater than 1 "
+                    + "only applies to local retries, with withDLQRetry false and maxRetries 0 or more (withDLQRetry "
+                    + "is " + withDLQRetry + ", maxRetries is " + maxRetries + ")");
+        }
+        return policy;
+    }
+
+    /**
      * What the listeners of this domain share, with the retry policy and the topology setting of its properties.
      */
     private ListenerContext<ReactiveMessageListener> listenerContext(HandlerResolver resolver) {
         return new ListenerContext<>(receiver, resolver, converter,
-                new RetryPolicy(props.getWithDLQRetry(), props.getMaxRetries(), props.getRetryDelay()),
+                retryPolicy,
                 props.getCreateTopology(), discardNotifier, errorReporter);
     }
 

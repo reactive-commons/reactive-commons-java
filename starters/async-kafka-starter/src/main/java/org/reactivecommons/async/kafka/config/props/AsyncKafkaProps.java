@@ -51,6 +51,19 @@ public class AsyncKafkaProps extends GenericAsyncProps<KafkaProperties> {
     private Integer retryDelay = 1000;
 
     /**
+     * Factor applied to the delay after each retry of a failed message: the first retry waits {@code retryDelay}, the
+     * next ones {@code retryDelay * retryDelayMultiplier^n}, up to {@code maxRetryDelay}. 1 (the default) retries at a
+     * fixed {@code retryDelay}.
+     */
+    @Builder.Default
+    private Double retryDelayMultiplier = 1.0;
+
+    /**
+     * Longest delay before a retry, in milliseconds. Required when {@code retryDelayMultiplier} is greater than 1.
+     */
+    private Integer maxRetryDelay;
+
+    /**
      * Maximum time a send waits for the broker to acknowledge its record before failing with a
      * {@code java.util.concurrent.TimeoutException} (the record may still be written). When the producer property
      * {@code max.block.ms} is not set, it is given this value instead of the 60 s of the client, so that a topic

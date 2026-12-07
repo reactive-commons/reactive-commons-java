@@ -21,7 +21,9 @@ app:
     app: # this is the name of the default domain
       withDLQRetry: false # if you want to have dlq queues with retries you can set it to true, you cannot change it after queues are created, because you will get an error, so you should delete topology before the change.
       maxRetries: -1 # -1 will be considered default value. When withDLQRetry is true, it will be retried 10 times. When withDLQRetry is false, it will be retried indefinitely.
-      retryDelay: 1000 # interval for message retries, with and without DLQRetry
+      retryDelay: 1000 # interval for message retries, with and without DLQRetry; with a backoff, the delay before the first retry
+      retryDelayMultiplier: 1.0 # factor applied to the delay after each local retry; 1 (the default) retries at a fixed retryDelay, see Backoff of the local retries
+      maxRetryDelay: null # longest delay before a local retry, in milliseconds; required when retryDelayMultiplier is greater than 1
       listenReplies: null # Allows true or false values. If you're using the ReqReply pattern, set it to true. If you don't, set it to false.
       createTopology: true # if your organization have restrictions with automatic topology creation you can set it to false and create it manually or by your organization process.
       delayedCommands: false # Enable to send a delayed command to an external target
@@ -93,6 +95,31 @@ broker blocks the publishing connection), the message is requeued after `retryDe
 later, so it is never lost. A query that was handled but whose reply could not be published is acknowledged without
 running it again: its caller does not receive the reply.
 :::
+
+### Backoff of the local retries
+
+With `withDLQRetry: false` and `maxRetries` set to 0 or more, the retries run in the listener (local retries). To space
+them out, set `retryDelayMultiplier` greater than 1 and `maxRetryDelay`: the first retry waits `retryDelay`, and each
+next one waits `retryDelayMultiplier` times the previous delay, up to `maxRetryDelay`.
+
+```yaml title="application.yaml"
+app:
+  async:
+    app:
+      maxRetries: 5
+      retryDelay: 1000
+      retryDelayMultiplier: 2
+      maxRetryDelay: 30000 # waits 1, 2, 4, 8 and 16 seconds
+```
+
+A short failure is retried quickly, and a longer outage of a dependency is given more time, with fewer attempts, before
+the message is discarded. The delivery stays unacknowledged during all its retries, holding one of the `prefetchCount`
+deliveries of the listener (see [Handler threads and `consumer_timeout`](#handler-threads-and-consumer_timeout)).
+
+The backoff only applies to local retries: with `withDLQRetry: true` the messages wait in the retry queue for its fixed
+`retryDelay`, and with `maxRetries: -1` a requeued message carries no count of its attempts. The application fails to
+start when `retryDelayMultiplier` is greater than 1 in those cases, when it is lower than 1, or when `maxRetryDelay` is
+missing or lower than `retryDelay`.
 
 ## Configuration approaches
 
@@ -709,9 +736,10 @@ same time, set `handlerTimeout` well below `consumer_timeout`, and alert on `rea
 a delivery that waits more than a minute for a thread is also logged as a warning.
 
 With `withDLQRetry: false` and a finite `maxRetries`, the retries run in memory and the delivery stays
-unacknowledged until the last one: up to `maxRetries` × `retryDelay`, plus the time of each attempt (at most
-`handlerTimeout` when set). A listener whose retries can reach 30 minutes logs a warning when it starts: lower
-`maxRetries` or `retryDelay`, or use `withDLQRetry: true`, whose retries wait in the DLQ instead.
+unacknowledged until the last one: up to `maxRetries` × `retryDelay` (with a backoff, the sum of its growing delays),
+plus the time of each attempt (at most `handlerTimeout` when set). A listener whose retries can reach 30 minutes logs
+a warning when it starts: lower `maxRetries`, `retryDelay` or `maxRetryDelay`, or use `withDLQRetry: true`, whose
+retries wait in the DLQ instead.
 
 ### Scheduler metrics
 

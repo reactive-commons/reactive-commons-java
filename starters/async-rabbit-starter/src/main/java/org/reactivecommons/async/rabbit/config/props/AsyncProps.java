@@ -57,6 +57,20 @@ public class AsyncProps extends GenericAsyncProps<RabbitProperties> {
     private Integer retryDelay = 1000;
 
     /**
+     * Factor applied to the delay after each retry of a failed message: the first retry waits {@code retryDelay}, the
+     * next ones {@code retryDelay * retryDelayMultiplier^n}, up to {@code maxRetryDelay}. 1 (the default) retries at a
+     * fixed {@code retryDelay}.
+     * Only for local retries: {@code withDLQRetry} false and {@code maxRetries} 0 or more.
+     */
+    @Builder.Default
+    private Double retryDelayMultiplier = 1.0;
+
+    /**
+     * Longest delay before a retry, in milliseconds. Required when {@code retryDelayMultiplier} is greater than 1.
+     */
+    private Integer maxRetryDelay;
+
+    /**
      * Maximum time a sender waits for the outcome of a message before failing the caller: a message that could not be
      * handed to a publishing flow fails with {@code SendFailureNoAckException}, and a message handed to a flow but not
      * confirmed in time fails with {@code SendConfirmUnknownException} (it may or may not have reached the broker).

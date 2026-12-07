@@ -5,6 +5,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -12,6 +14,7 @@ import org.reactivecommons.async.api.DirectAsyncGateway;
 import org.reactivecommons.async.api.handlers.registered.RegisteredQueueListener;
 import org.reactivecommons.async.commons.DiscardNotifier;
 import org.reactivecommons.async.commons.HandlerResolver;
+import org.reactivecommons.async.commons.RetryPolicy;
 import org.reactivecommons.async.commons.config.BrokerConfig;
 import org.reactivecommons.async.commons.config.IBrokerConfigProps;
 import org.reactivecommons.async.commons.ext.CustomReporter;
@@ -25,6 +28,7 @@ import org.reactivecommons.async.rabbit.converters.json.RabbitJacksonMessageConv
 import org.reactivecommons.async.rabbit.health.RabbitReactiveHealthIndicator;
 import org.reactivecommons.async.starter.broker.BrokerProvider;
 import org.reactivecommons.async.starter.config.health.RCHealth;
+import org.reactivecommons.async.starter.exceptions.InvalidConfigurationException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.rabbitmq.AcknowledgableDelivery;
@@ -40,6 +44,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -316,5 +321,45 @@ class RabbitMQBrokerProviderTest {
         StepVerifier.create(flow)
                 .expectNextMatches(health -> health.status().equals(RCHealth.Status.UP))
                 .verifyComplete();
+    }
+
+    @Test
+    void shouldRetryAtAFixedDelayByDefault() {
+        AsyncProps domainProps = AsyncProps.builder().maxRetries(3).retryDelay(500).build();
+
+        assertThat(RabbitMQBrokerProvider.retryPolicy("accounts", domainProps))
+                .isEqualTo(new RetryPolicy(false, 3, 500));
+    }
+
+    @Test
+    void shouldGrowTheDelayOfTheLocalRetries() {
+        AsyncProps domainProps = AsyncProps.builder().maxRetries(3).retryDelay(500).retryDelayMultiplier(2.0)
+                .maxRetryDelay(8000).build();
+
+        assertThat(RabbitMQBrokerProvider.retryPolicy("accounts", domainProps))
+                .isEqualTo(new RetryPolicy(false, 3, 500, 2.0, 8000));
+    }
+
+    @ParameterizedTest(name = "withDLQRetry={0}, maxRetries={1}")
+    @CsvSource({"true, 3", "true, -1", "false, -1"})
+    void shouldRejectABackoffOfRetriesOtherThanTheLocalOnes(boolean withDLQRetry, int maxRetries) {
+        AsyncProps domainProps = AsyncProps.builder().withDLQRetry(withDLQRetry).maxRetries(maxRetries)
+                .retryDelayMultiplier(2.0).maxRetryDelay(8000).build();
+
+        assertThatThrownBy(() -> RabbitMQBrokerProvider.retryPolicy("accounts", domainProps))
+                .isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageContaining("accounts").hasMessageContaining("only applies to local retries");
+    }
+
+    @Test
+    void shouldFailToCreateTheProviderOfADomainWithAnInvalidBackoff() {
+        props.setMaxRetries(3);
+        props.setRetryDelayMultiplier(2.0);
+
+        assertThatThrownBy(() -> new RabbitMQBrokerProvider(DEFAULT_DOMAIN, props, brokerConfig,
+                new RabbitMQBrokerProvider.Components(router, messageConverter, meterRegistry, customReporter,
+                        healthIndicator, listener, sender, discardNotifier, null)))
+                .isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageContaining("maxRetryDelay");
     }
 }

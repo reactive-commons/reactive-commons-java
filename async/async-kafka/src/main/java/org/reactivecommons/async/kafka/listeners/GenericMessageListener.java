@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static java.lang.String.format;
@@ -72,6 +73,7 @@ public abstract class GenericMessageListener {
     private final boolean createTopology;
     private final long maxRetries;
     private final Duration retryDelay;
+    private final RetryPolicy retryPolicy;
     private final DiscardNotifier discardNotifier;
     private final String objectType;
     private final CustomReporter customReporter;
@@ -86,6 +88,10 @@ public abstract class GenericMessageListener {
      */
     private final AtomicInteger inFlight = new AtomicInteger();
     private final Sinks.Empty<Void> idle = Sinks.empty();
+    /**
+     * Completes once the listener starts stopping, ending the waits between the retries of the messages.
+     */
+    private final Sinks.Empty<Void> stoppingSignal = Sinks.empty();
     /**
      * The last offset acknowledged by the current consumer: committing it commits every offset it acknowledged.
      */
@@ -127,6 +133,7 @@ public abstract class GenericMessageListener {
         this.createTopology = context.createTopology();
         this.maxRetries = retryPolicy.maxRetries();
         this.retryDelay = Duration.ofMillis(retryPolicy.retryDelay());
+        this.retryPolicy = retryPolicy;
         this.useDLQ = retryPolicy.withDLQRetry();
         this.discardNotifier = context.discardNotifier();
         this.objectType = objectType;
@@ -137,6 +144,17 @@ public abstract class GenericMessageListener {
 
     private boolean hasRetries() {
         return maxRetries != -1;
+    }
+
+    /**
+     * How the retries of a failed message are spaced, for the logs.
+     */
+    private String retrySchedule() {
+        if (!retryPolicy.hasBackoff()) {
+            return "every " + retryDelay.toMillis() + " ms";
+        }
+        return "waiting " + retryDelay.toMillis() + " ms, multiplied by " + retryPolicy.retryDelayMultiplier()
+                + " after each retry up to " + retryPolicy.maxRetryDelay() + " ms";
     }
 
     /**
@@ -178,13 +196,12 @@ public abstract class GenericMessageListener {
         log.info("Handling the messages of each partition one at a time, in order, for topics: {}", topics);
 
         if (useDLQ) {
-            log.info("Retrying a failed message {} times, every {} ms, before sending it to its DLQ", maxRetries,
-                    retryDelay.toMillis());
+            log.info("Retrying a failed message {} times, {}, before sending it to its DLQ", maxRetries,
+                    retrySchedule());
         } else if (hasRetries()) {
-            log.info("Retrying a failed message {} times, every {} ms, before discarding it", maxRetries,
-                    retryDelay.toMillis());
+            log.info("Retrying a failed message {} times, {}, before discarding it", maxRetries, retrySchedule());
         } else {
-            log.info("Retrying a failed message every {} ms until it succeeds", retryDelay.toMillis());
+            log.info("Retrying a failed message {} until it succeeds", retrySchedule());
         }
 
         // Each subscription gets its own consumer, so its own flow control
@@ -315,6 +332,7 @@ public abstract class GenericMessageListener {
      */
     public Mono<Void> drain() {
         stopping = true;
+        stoppingSignal.tryEmitEmpty();
         if (inFlight.get() == 0) {
             idle.tryEmitEmpty();
         }
@@ -339,6 +357,7 @@ public abstract class GenericMessageListener {
      */
     public void stop() {
         stopping = true;
+        stoppingSignal.tryEmitEmpty();
         subscription.dispose();
         if (ownSchedulers != null) {
             ownSchedulers.dispose();
@@ -483,21 +502,41 @@ public abstract class GenericMessageListener {
                 .transform(enrichPostProcess(message))
                 .doOnError(err -> metrics.handlerFailed(msj.topic()));
         if (hasRetries()) {
-            flow = flow.retryWhen(Retry.fixedDelay(maxRetries, retryDelay)
-                            .filter(err -> isRetryable(err) && !stopping)
-                            .scheduler(scheduler)
-                            .doBeforeRetry(signal -> metrics.handlerRetried(msj.topic())))
+            flow = flow.retryWhen(retries(maxRetries, signal -> metrics.handlerRetried(msj.topic())))
                     // The failure of the last attempt, not the one of the retries, is reported and discarded
                     .onErrorMap(Exceptions::isRetryExhausted, err -> err.getCause() != null ? err.getCause() : err);
         } else if (retriesInPlaceForever()) {
-            flow = flow.retryWhen(Retry.fixedDelay(Long.MAX_VALUE, retryDelay)
-                    .filter(err -> isRetryable(err) && !stopping)
-                    .scheduler(scheduler)
-                    .doBeforeRetry(signal -> onFailedAttempt(msj, message, executorPath, initTime, signal)));
+            flow = flow.retryWhen(retries(Long.MAX_VALUE,
+                    signal -> onFailedAttempt(msj, message, executorPath, initTime, signal)));
         }
         return flow.doOnSuccess(o -> logExecution(executorPath, initTime, true))
                 .subscribeOn(scheduler)
                 .thenReturn(msj);
+    }
+
+    /**
+     * The retries of a failed message, on the threads of the listener and spaced as its {@link RetryPolicy} says. A
+     * wait for the next attempt ends as soon as the listener starts stopping: the message then fails with the error of
+     * its last attempt and is left for the next consumer, so {@link #drain()} does not wait out a long delay.
+     *
+     * @param maxAttempts how many retries are made at most
+     * @param beforeRetry run before the wait for each retry
+     */
+    private Retry retries(long maxAttempts, Consumer<Retry.RetrySignal> beforeRetry) {
+        return Retry.from(signals -> signals.concatMap(signal -> {
+            final Throwable failure = signal.failure();
+            if (!isRetryable(failure) || stopping) {
+                return Mono.error(failure);
+            }
+            final long retry = signal.totalRetries();
+            if (retry >= maxAttempts) {
+                return Mono.error(Exceptions.retryExhausted("Retries exhausted: " + retry + "/" + maxAttempts,
+                        failure));
+            }
+            beforeRetry.accept(signal.copy());
+            return Mono.delay(retryPolicy.delayBeforeRetry(retry), scheduler)
+                    .or(stoppingSignal.asMono().then(Mono.error(failure)));
+        }));
     }
 
     /**
@@ -632,8 +671,8 @@ public abstract class GenericMessageListener {
         logExecution(executorPath, initTime, false);
         sendErrorToCustomReporter(err, message, attempt > 1);
         if (attempt == 1) {
-            log.warn("Handler of message {} from topic {} failed, retrying it every {} ms until it succeeds",
-                    msj.key(), msj.topic(), retryDelay.toMillis(), err);
+            log.warn("Handler of message {} from topic {} failed, retrying it {} until it succeeds",
+                    msj.key(), msj.topic(), retrySchedule(), err);
         } else {
             log.debug("Handler of message {} from topic {} failed again (attempt {}): {}", msj.key(), msj.topic(),
                     attempt, err.toString());

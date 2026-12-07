@@ -24,7 +24,6 @@ import reactor.core.publisher.Mono;
 import reactor.rabbitmq.AcknowledgableDelivery;
 import reactor.rabbitmq.ConsumeOptions;
 import reactor.rabbitmq.Receiver;
-import reactor.util.retry.Retry;
 
 import java.time.Duration;
 import java.util.List;
@@ -68,6 +67,7 @@ public abstract class GenericMessageListener {
     private final boolean createTopology;
     private final long maxRetries;
     private final Duration retryDelay;
+    private final RetryPolicy retryPolicy;
     private final DiscardNotifier discardNotifier;
     private final String objectType;
     private final CustomReporter customReporter;
@@ -97,6 +97,7 @@ public abstract class GenericMessageListener {
         this.createTopology = context.createTopology();
         this.maxRetries = resolveRetries(retryPolicy.withDLQRetry(), retryPolicy.maxRetries());
         this.retryDelay = Duration.ofMillis(retryPolicy.retryDelay());
+        this.retryPolicy = retryPolicy;
         this.useDLQRetries = retryPolicy.withDLQRetry();
         this.discardNotifier = context.discardNotifier();
         this.objectType = objectType;
@@ -186,16 +187,18 @@ public abstract class GenericMessageListener {
         if (!hasLocalRetries()) {
             return;
         }
-        Duration unacknowledged = retryDelay.multipliedBy(maxRetries);
+        Duration unacknowledged = retryPolicy.totalRetryDelay(maxRetries);
         if (handlerTimeout != null) {
             unacknowledged = unacknowledged.plus(handlerTimeout.multipliedBy(maxRetries + 1));
         }
         if (unacknowledged.compareTo(DEFAULT_CONSUMER_TIMEOUT) >= 0) {
             final String held = unacknowledged + (handlerTimeout == null ? " plus the handler attempts" : "");
             log.warn("The local retries of queue {} can keep a delivery unacknowledged for {} (maxRetries {}, "
-                    + "retryDelay {}, handlerTimeout {}), beyond the default consumer_timeout of the broker ({}): the "
-                    + "broker would requeue it. Lower maxRetries or retryDelay, or use withDLQRetry.", queueName, held,
-                    maxRetries, retryDelay, handlerTimeout == null ? "none" : handlerTimeout, DEFAULT_CONSUMER_TIMEOUT);
+                    + "retryDelay {}, retryDelayMultiplier {}, maxRetryDelay {}, handlerTimeout {}), beyond the "
+                    + "default consumer_timeout of the broker ({}): the broker would requeue it. Lower maxRetries, "
+                    + "retryDelay or maxRetryDelay, or use withDLQRetry.", queueName, held, maxRetries, retryDelay,
+                    retryPolicy.retryDelayMultiplier(), Duration.ofMillis(retryPolicy.maxRetryDelay()),
+                    handlerTimeout == null ? "none" : handlerTimeout, DEFAULT_CONSUMER_TIMEOUT);
         }
     }
 
@@ -280,7 +283,7 @@ public abstract class GenericMessageListener {
             }
             flow = flow.subscribeOn(ListenerSchedulers.handlers());
             if (hasLocalRetries()) {
-                flow = flow.retryWhen(Retry.fixedDelay(maxRetries, retryDelay)
+                flow = flow.retryWhen(retryPolicy.retrySpec(maxRetries)
                                 .doBeforeRetry(signal -> metrics.recordHandlerRetry()))
                         .onErrorMap(err -> {
                             if (Exceptions.isRetryExhausted(err)) {
