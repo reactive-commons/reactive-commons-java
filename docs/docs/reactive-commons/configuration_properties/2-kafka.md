@@ -519,9 +519,14 @@ the handler itself is a handler error, not a handler timeout. While the applicat
 keeps the shutdown waiting longer than `handlerTimeout`.
 
 It is unset by default. Choose a value above the time your slowest handler legitimately takes, or valid messages are
-cut short and retried. A cancelled attempt may already have had side effects (e.g. a partial write), and code that
-ignores interrupts (e.g. a socket read without timeout) keeps its thread until it returns: the handlers must be
-idempotent. The application fails to start when `handlerTimeout` is zero or negative.
+cut short and retried. The time is counted from the start of each attempt, not while it waits for a free thread. A
+cancelled attempt may already have had side effects (e.g. a partial write), so the handlers must be idempotent.
+
+Code that ignores interrupts (e.g. a socket read without timeout) keeps its thread until it returns, and may still be
+running when the next attempt, or the next message of the partition, starts: the order of the partition is not kept
+for it. With the default retries, every timeout of such a handler takes up one more thread, until the threads of the
+listeners of the domain run out. Combine `handlerTimeout` with `maxRetries` or `withDLQRetry`, and give the calls of
+the handlers timeouts of their own. The application fails to start when `handlerTimeout` is zero or negative.
 
 ### Headers of a message in a DLQ
 

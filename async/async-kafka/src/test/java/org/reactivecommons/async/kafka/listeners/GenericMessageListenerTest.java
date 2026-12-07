@@ -23,6 +23,7 @@ import org.reactivecommons.async.kafka.communications.topology.TopologyCreator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import reactor.core.scheduler.Schedulers;
 import reactor.kafka.receiver.ReceiverOffset;
 import reactor.kafka.receiver.ReceiverRecord;
 import reactor.test.StepVerifier;
@@ -32,10 +33,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -525,6 +528,68 @@ class GenericMessageListenerTest {
         }
     }
 
+    /**
+     * The timer of the timeout does not wait for a thread of the handlers: with a single one, blocked by the handler
+     * itself, the attempt still times out.
+     */
+    @Test
+    void shouldTimeOutAHandlerThatBlocksTheOnlyHandlerThread() {
+        // Arrange
+        givenAHandlerTimeout(Duration.ofMillis(100));
+        KafkaListenerSchedulers schedulers = singleHandlerThread();
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter()), schedulers,
+                message -> Mono.fromCallable(() -> {
+                    Thread.sleep(TIMEOUT.multipliedBy(2).toMillis());
+                    return "done";
+                }));
+        // Act
+        sampleListener.startListener(topologyCreator);
+        // Assert
+        try {
+            verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+        } finally {
+            sampleListener.stop();
+            schedulers.dispose();
+        }
+    }
+
+    /**
+     * The clock of an attempt starts once a thread runs it, not while it waits for one.
+     */
+    @Test
+    void shouldNotCountTheWaitForAHandlerThreadAgainstTheHandlerTimeout() {
+        // Arrange: the only thread of the handlers is busy for longer than the timeout
+        KafkaListenerMetrics metrics = givenAHandlerTimeout(Duration.ofMillis(200));
+        KafkaListenerSchedulers schedulers = singleHandlerThread();
+        CountDownLatch busy = new CountDownLatch(1);
+        schedulers.handlers().schedule(() -> {
+            busy.countDown();
+            LockSupport.parkNanos(Duration.ofMillis(500).toNanos());
+        });
+        AtomicBoolean handled = new AtomicBoolean();
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter()), schedulers,
+                message -> Mono.fromCallable(() -> {
+                    handled.set(true);
+                    return "done";
+                }));
+        // Act
+        await().atMost(TIMEOUT).until(() -> busy.getCount() == 0);
+        sampleListener.startListener(topologyCreator);
+        // Assert
+        try {
+            verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+            assertThat(handled).isTrue();
+            verify(metrics, never()).handlerTimedOut(anyString());
+        } finally {
+            sampleListener.stop();
+            schedulers.dispose();
+        }
+    }
+
     @Test
     void shouldNotCountATimeoutRaisedByTheHandlerAsAHandlerTimeout() {
         // Arrange
@@ -599,6 +664,14 @@ class GenericMessageListenerTest {
         when(receiver.getHandlerTimeout()).thenReturn(handlerTimeout);
         when(receiver.getMetrics()).thenReturn(metrics);
         return metrics;
+    }
+
+    /**
+     * Threads for the listener with a single one for the handlers, to be disposed by the test.
+     */
+    private static KafkaListenerSchedulers singleHandlerThread() {
+        return new KafkaListenerSchedulers(Schedulers.newBoundedElastic(1, 100, "single-handler"),
+                Schedulers.newBoundedElastic(1, 100, "single-error-reporter"));
     }
 
     private static CustomReporter reporter() {
@@ -719,9 +792,17 @@ class GenericMessageListenerTest {
 
         public SampleListener(ReactiveMessageListener listener, ListenerSettings settings,
                               Function<Message, Mono<Object>> handler) {
+            this(listener, settings, null, handler);
+        }
+
+        /**
+         * @param schedulers the threads to run on, released by the caller; its own when {@code null}
+         */
+        public SampleListener(ReactiveMessageListener listener, ListenerSettings settings,
+                              KafkaListenerSchedulers schedulers, Function<Message, Mono<Object>> handler) {
             super(new ListenerContext<>(listener, null, null, settings.retryPolicy(), settings.createTopology(),
                             settings.discardNotifier(), settings.customReporter()),
-                    "event", settings.subscription().groupId(), settings.subscription().topics());
+                    "event", settings.subscription().groupId(), settings.subscription().topics(), schedulers);
             this.handler = handler;
         }
 

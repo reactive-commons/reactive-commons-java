@@ -58,9 +58,14 @@ public class ReactiveMessageListener {
 
     /**
      * @param handlerTimeout maximum time each attempt of a handler may run, {@code null} for no timeout
+     * @throws IllegalArgumentException when {@code handlerTimeout} is zero or negative
      */
     public ReactiveMessageListener(ReceiverOptions<String, byte[]> receiverOptions, SchemaValidator schemaValidator,
                                    KafkaListenerMetrics metrics, Duration handlerTimeout) {
+        if (handlerTimeout != null && (handlerTimeout.isZero() || handlerTimeout.isNegative())) {
+            throw new IllegalArgumentException("handlerTimeout must be positive, or null for no timeout, but it is "
+                    + handlerTimeout);
+        }
         this.receiverOptions = receiverOptions;
         this.schemaValidator = schemaValidator;
         this.metrics = metrics;

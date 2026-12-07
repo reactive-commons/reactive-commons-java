@@ -29,6 +29,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
 import reactor.kafka.receiver.ReceiverOffset;
 import reactor.kafka.receiver.ReceiverRecord;
 import reactor.util.retry.Retry;
@@ -517,10 +518,7 @@ public abstract class GenericMessageListener {
                 })
                 .transform(enrichPostProcess(message));
         if (handlerTimeout != null) {
-            // Subscribed on its own task, so the cancel of the timeout interrupts a handler blocked on its thread. A
-            // dedicated type, so a TimeoutException raised by the handler itself is not counted as one
-            flow = flow.subscribeOn(scheduler)
-                    .timeout(handlerTimeout, Mono.error(() -> new HandlerTimeoutException(handlerTimeout)), scheduler)
+            flow = withTimeout(flow)
                     .doOnError(HandlerTimeoutException.class, err -> metrics.handlerTimedOut(msj.topic()));
         }
         flow = flow.doOnError(err -> metrics.handlerFailed(msj.topic()));
@@ -560,6 +558,31 @@ public abstract class GenericMessageListener {
             return Mono.delay(retryPolicy.delayBeforeRetry(retry), scheduler)
                     .or(stoppingSignal.asMono().then(Mono.error(failure)));
         }));
+    }
+
+    /**
+     * Fails an attempt that runs longer than {@code handlerTimeout} with a {@link HandlerTimeoutException}, a type of
+     * its own so that a {@code TimeoutException} raised by the handler itself is not counted as one.
+     * <ul>
+     *     <li>The attempt runs on a task of its own: cancelling it interrupts a handler blocked on its thread, and its
+     *     failure is not held back while the handler blocks.</li>
+     *     <li>Its clock starts once a thread runs the task: waiting for a free thread does not count.</li>
+     *     <li>The timer runs on {@code Schedulers.parallel()}: a timer of the handler threads could wait behind a
+     *     blocked handler. The failure is then handled on the threads of the listener.</li>
+     * </ul>
+     */
+    private Mono<Object> withTimeout(Mono<Object> attempt) {
+        return Mono.defer(() -> {
+                    final Sinks.Empty<Void> running = Sinks.empty();
+                    return Mono.defer(() -> {
+                                running.tryEmitEmpty();
+                                return attempt;
+                            })
+                            .subscribeOn(scheduler)
+                            .timeout(running.asMono().then(Mono.delay(handlerTimeout, Schedulers.parallel())),
+                                    Mono.error(() -> new HandlerTimeoutException(handlerTimeout)));
+                })
+                .onErrorResume(HandlerTimeoutException.class, err -> Mono.<Object>error(err).subscribeOn(scheduler));
     }
 
     /**
