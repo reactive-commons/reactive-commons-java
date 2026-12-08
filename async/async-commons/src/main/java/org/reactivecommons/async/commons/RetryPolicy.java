@@ -75,8 +75,8 @@ public record RetryPolicy(boolean withDLQRetry, long maxRetries, int retryDelay,
             return Duration.ofMillis(retryDelay);
         }
         // in nanoseconds, as Reactor computes it
-        final double delay = Duration.ofMillis(retryDelay).toNanos() * Math.pow(retryDelayMultiplier, retry);
-        return Duration.ofNanos((long) Math.min(delay, Duration.ofMillis(maxRetryDelay).toNanos()));
+        final double delay = (double) Duration.ofMillis(retryDelay).toNanos() * Math.pow(retryDelayMultiplier, retry);
+        return Duration.ofNanos((long) Math.min(delay, (double) Duration.ofMillis(maxRetryDelay).toNanos()));
     }
 
     /**
