@@ -132,7 +132,7 @@ public abstract class GenericMessageListener {
         }
         this.scheduler = schedulers.handlers();
         this.errorReporterScheduler = schedulers.errorReporter();
-        final RetryPolicy retryPolicy = context.retryPolicy();
+        this.retryPolicy = context.retryPolicy();
         this.groupId = groupId;
         this.topics = topics;
         this.messageListener = context.listener();
@@ -140,7 +140,6 @@ public abstract class GenericMessageListener {
         this.createTopology = context.createTopology();
         this.maxRetries = retryPolicy.maxRetries();
         this.retryDelay = Duration.ofMillis(retryPolicy.retryDelay());
-        this.retryPolicy = retryPolicy;
         this.useDLQ = retryPolicy.withDLQRetry();
         this.discardNotifier = context.discardNotifier();
         this.objectType = objectType;

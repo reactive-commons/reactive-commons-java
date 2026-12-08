@@ -355,10 +355,11 @@ class RabbitMQBrokerProviderTest {
     void shouldFailToCreateTheProviderOfADomainWithAnInvalidBackoff() {
         props.setMaxRetries(3);
         props.setRetryDelayMultiplier(2.0);
+        RabbitMQBrokerProvider.Components components = new RabbitMQBrokerProvider.Components(router,
+                messageConverter, meterRegistry, customReporter, healthIndicator, listener, sender, discardNotifier,
+                null);
 
-        assertThatThrownBy(() -> new RabbitMQBrokerProvider(DEFAULT_DOMAIN, props, brokerConfig,
-                new RabbitMQBrokerProvider.Components(router, messageConverter, meterRegistry, customReporter,
-                        healthIndicator, listener, sender, discardNotifier, null)))
+        assertThatThrownBy(() -> new RabbitMQBrokerProvider(DEFAULT_DOMAIN, props, brokerConfig, components))
                 .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessageContaining("maxRetryDelay");
     }

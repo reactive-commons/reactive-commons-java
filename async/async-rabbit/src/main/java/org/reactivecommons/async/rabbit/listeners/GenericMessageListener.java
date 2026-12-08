@@ -90,14 +90,13 @@ public abstract class GenericMessageListener {
     protected GenericMessageListener(ListenerContext<ReactiveMessageListener> context, String queueName,
                                      String objectType) {
         final ReactiveMessageListener listener = context.listener();
-        final RetryPolicy retryPolicy = context.retryPolicy();
+        this.retryPolicy = context.retryPolicy();
         this.receiver = listener.receiver();
         this.queueName = queueName;
         this.messageListener = listener;
         this.createTopology = context.createTopology();
         this.maxRetries = resolveRetries(retryPolicy.withDLQRetry(), retryPolicy.maxRetries());
         this.retryDelay = Duration.ofMillis(retryPolicy.retryDelay());
-        this.retryPolicy = retryPolicy;
         this.useDLQRetries = retryPolicy.withDLQRetry();
         this.discardNotifier = context.discardNotifier();
         this.objectType = objectType;
