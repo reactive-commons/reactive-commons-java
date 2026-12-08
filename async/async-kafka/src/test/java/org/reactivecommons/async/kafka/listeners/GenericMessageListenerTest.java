@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -510,7 +511,7 @@ class GenericMessageListenerTest {
                 new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter()),
                 message -> Mono.fromCallable(() -> {
                     try {
-                        Thread.sleep(TIMEOUT.multipliedBy(2).toMillis()); // a blocking call without its own timeout
+                        blockFor(TIMEOUT.multipliedBy(2)); // a blocking call without its own timeout
                     } catch (InterruptedException e) {
                         interrupted.set(true);
                         throw e;
@@ -541,7 +542,7 @@ class GenericMessageListenerTest {
         SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
                 new RetryPolicy(false, 0, 10), mock(DiscardNotifier.class), reporter()), schedulers,
                 message -> Mono.fromCallable(() -> {
-                    Thread.sleep(TIMEOUT.multipliedBy(2).toMillis());
+                    blockFor(TIMEOUT.multipliedBy(2));
                     return "done";
                 }));
         // Act
@@ -664,6 +665,14 @@ class GenericMessageListenerTest {
         when(receiver.getHandlerTimeout()).thenReturn(handlerTimeout);
         when(receiver.getMetrics()).thenReturn(metrics);
         return metrics;
+    }
+
+    /**
+     * Blocks the calling thread for the given time, or until it is interrupted.
+     */
+    private static void blockFor(Duration time) throws InterruptedException {
+        boolean released = new CountDownLatch(1).await(time.toMillis(), TimeUnit.MILLISECONDS);
+        assertThat(released).isFalse();
     }
 
     /**
