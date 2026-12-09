@@ -39,6 +39,13 @@ public interface KafkaListenerMetrics {
     }
 
     /**
+     * An attempt of a handler ran longer than its {@code handlerTimeout} and was cancelled. Also counted by
+     * {@link #handlerFailed(String)}.
+     */
+    default void handlerTimedOut(String topic) {
+    }
+
+    /**
      * A failed handler is run again on the same message.
      */
     default void handlerRetried(String topic) {

@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.reactivecommons.async.commons.ListenerContext;
 import org.reactivecommons.async.commons.RetryPolicy;
+import org.reactivecommons.async.commons.exceptions.HandlerTimeoutException;
 import org.reactivecommons.async.commons.exceptions.MissingHandlerException;
 import org.reactivecommons.async.commons.DiscardNotifier;
 import org.reactivecommons.async.commons.FallbackStrategy;
@@ -29,7 +30,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -613,15 +613,6 @@ public abstract class GenericMessageListener {
                 || getRetryNumber(delivery) > 0;
     }
 
-    /**
-     * The handler did not complete within the listener's {@code handlerTimeout}. Still a {@link TimeoutException}
-     * for the error reporters, but distinguishable from a timeout raised by the handler itself.
-     */
-    static final class HandlerTimeoutException extends TimeoutException {
-        HandlerTimeoutException(Duration handlerTimeout) {
-            super("The handler did not complete within the handlerTimeout of " + handlerTimeout);
-        }
-    }
 
     protected abstract Object parseMessageForReporter(Message msj);
 

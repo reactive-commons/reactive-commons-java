@@ -25,6 +25,7 @@ reactive:
         retryDelay: 1000 # interval for message retries, with and without DLQRetry; with a backoff, the delay before the first retry
         retryDelayMultiplier: 1.0 # factor applied to the delay after each retry; 1 (the default) retries at a fixed retryDelay, see Retries of a failed message
         maxRetryDelay: # longest delay before a retry, in milliseconds; required when retryDelayMultiplier is greater than 1
+        handlerTimeout: # maximum time each attempt of a handler may run, e.g. 30s; unset (the default) means no timeout, see Handler timeout
         checkExistingTopics: true # if you don't want to verify topic existence before send a record you can set it to false
         sendTimeout: 10s # how long a send waits for the broker to acknowledge its record before failing, see Publishing
         maxPendingSends: 10000 # how many sends may wait for their outcome at once; beyond it a send fails at once, see Publishing
@@ -235,6 +236,7 @@ uses an in-memory one), each domain publishes there:
 |----------------------------------------------------|---------|------------------------------------------------------------------------------------------------------|
 | `reactive_commons.kafka.consumer.messages`         | Counter | Messages done with, tag `outcome`: `ack` (handled), `discard` (failed for good, logged and skipped) or `dlq` (failed for good, sent to its DLQ) |
 | `reactive_commons.kafka.consumer.handler.failures` | Counter | Failed attempts of a handler, retried or not                                                         |
+| `reactive_commons.kafka.consumer.handler.timeout`  | Counter | Attempts of a handler cancelled by its `handlerTimeout`, also counted in `handler.failures`          |
 | `reactive_commons.kafka.consumer.retry.attempts`   | Counter | Retries of a failed handler                                                                          |
 | `reactive_commons.kafka.consumer.restart`          | Counter | Times the listener of the topic stopped consuming and was subscribed again                          |
 | `reactive_commons.kafka.consumer.handler.latency`  | Timer   | From the start of the handling of a message to its outcome, retries included                        |
@@ -494,6 +496,37 @@ A message is acknowledged once it is in its `.dlq` topic. While it cannot be sen
 every few seconds, so it is never lost. A domain event or a notification goes to `<name>.dlq`, and one that cannot be
 read goes to `corruptData.dlq`; with `createTopology: true` both topics are created when the listener starts. The
 messages of a raw topic go to `<topic>.dlq` (see [Kafka topics](../handling-queues-and-topics/kafka.md)).
+
+### Handler timeout
+
+A handler that never completes (e.g. a call to a dependency without a timeout of its own) holds its partition: the
+messages after it are not handled and its offset is not committed. To bound each attempt, set `handlerTimeout`:
+
+```yaml title="application.yaml"
+reactive:
+  commons:
+    kafka:
+      app:
+        handlerTimeout: 30s
+        maxRetries: 3
+```
+
+An attempt that runs longer is cancelled, its thread is interrupted, and it fails like a handler error (a
+`HandlerTimeoutException`, counted in `reactive_commons.kafka.consumer.handler.timeout`): the message is retried, sent
+to its `.dlq` topic or discarded as `maxRetries` and `withDLQRetry` say, with the delays of
+[Backoff](#backoff). With the defaults it is retried in place until an attempt completes in time. A timeout raised by
+the handler itself is a handler error, not a handler timeout. While the application stops, a hung handler no longer
+keeps the shutdown waiting longer than `handlerTimeout`.
+
+It is unset by default. Choose a value above the time your slowest handler legitimately takes, or valid messages are
+cut short and retried. The time is counted from the start of each attempt, not while it waits for a free thread. A
+cancelled attempt may already have had side effects (e.g. a partial write), so the handlers must be idempotent.
+
+Code that ignores interrupts (e.g. a socket read without timeout) keeps its thread until it returns, and may still be
+running when the next attempt, or the next message of the partition, starts: the order of the partition is not kept
+for it. With the default retries, every timeout of such a handler takes up one more thread, until the threads of the
+listeners of the domain run out. Combine `handlerTimeout` with `maxRetries` or `withDLQRetry`, and give the calls of
+the handlers timeouts of their own. The application fails to start when `handlerTimeout` is zero or negative.
 
 ### Headers of a message in a DLQ
 

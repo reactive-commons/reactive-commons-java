@@ -22,6 +22,8 @@ import java.util.function.Supplier;
  *     <li>{@value #MESSAGES} - Counter, extra tag {@code outcome}: {@code ack} (handled), {@code discard} (failed for
  *     good, logged and skipped) or {@code dlq} (failed for good, sent to its DLQ).</li>
  *     <li>{@value #HANDLER_FAILURES} - Counter, failed attempts of a handler, retried or not.</li>
+ *     <li>{@value #HANDLER_TIMEOUT} - Counter, attempts of a handler cancelled by its {@code handlerTimeout}, also
+ *     counted as failed attempts.</li>
  *     <li>{@value #RETRY_ATTEMPTS} - Counter, retries of a failed handler.</li>
  *     <li>{@value #RESTART} - Counter, times the listener of the topic stopped consuming and was subscribed again.</li>
  *     <li>{@value #HANDLER_LATENCY} - Timer, from the start of the handling of a message to its outcome, retries
@@ -35,6 +37,7 @@ public final class MicrometerKafkaListenerMetrics implements KafkaListenerMetric
 
     static final String MESSAGES = "reactive_commons.kafka.consumer.messages";
     static final String HANDLER_FAILURES = "reactive_commons.kafka.consumer.handler.failures";
+    static final String HANDLER_TIMEOUT = "reactive_commons.kafka.consumer.handler.timeout";
     static final String RETRY_ATTEMPTS = "reactive_commons.kafka.consumer.retry.attempts";
     static final String RESTART = "reactive_commons.kafka.consumer.restart";
     static final String HANDLER_LATENCY = "reactive_commons.kafka.consumer.handler.latency";
@@ -74,6 +77,11 @@ public final class MicrometerKafkaListenerMetrics implements KafkaListenerMetric
     @Override
     public void handlerFailed(String topic) {
         increment(HANDLER_FAILURES, topic, "Failed attempts of a handler");
+    }
+
+    @Override
+    public void handlerTimedOut(String topic) {
+        increment(HANDLER_TIMEOUT, topic, "Attempts of a handler cancelled by its handlerTimeout");
     }
 
     @Override

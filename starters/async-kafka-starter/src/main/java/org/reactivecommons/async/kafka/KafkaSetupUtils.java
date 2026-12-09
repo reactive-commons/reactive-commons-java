@@ -201,7 +201,7 @@ public final class KafkaSetupUtils {
                                                                 SchemaValidator schemaValidator,
                                                                 KafkaClientSettings settings) {
         return new ReactiveMessageListener(createReceiverOptions(config.getConnectionProperties(), settings),
-                schemaValidator, settings.metrics().listenerMetrics());
+                schemaValidator, settings.metrics().listenerMetrics(), config.getHandlerTimeout());
     }
 
     static ReceiverOptions<String, byte[]> createReceiverOptions(KafkaProperties props) {

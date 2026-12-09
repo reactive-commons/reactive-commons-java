@@ -64,6 +64,16 @@ public class AsyncKafkaProps extends GenericAsyncProps<KafkaProperties> {
     private Integer maxRetryDelay;
 
     /**
+     * Maximum time each attempt of a handler may run. When it is exceeded, the handler is cancelled (its thread is
+     * interrupted) and the attempt fails like a handler error: the message is retried, sent to its DLQ or discarded as
+     * {@code maxRetries} and {@code withDLQRetry} say. {@code null} (default) means no timeout: a hung handler holds
+     * its partition forever. A handler that ignores the interrupt keeps its thread and may still run when the next
+     * attempt or message starts: combine with {@code maxRetries} or {@code withDLQRetry}, so that it cannot take up a
+     * new thread on every timeout.
+     */
+    private Duration handlerTimeout;
+
+    /**
      * Maximum time a send waits for the broker to acknowledge its record before failing with a
      * {@code java.util.concurrent.TimeoutException} (the record may still be written). When the producer property
      * {@code max.block.ms} is not set, it is given this value instead of the 60 s of the client, so that a topic

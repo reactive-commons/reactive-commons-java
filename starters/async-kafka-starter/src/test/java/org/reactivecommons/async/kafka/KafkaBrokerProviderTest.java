@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -430,5 +432,25 @@ class KafkaBrokerProviderTest {
         assertThatThrownBy(() -> KafkaBrokerProvider.retryPolicy("accounts", domainProps))
                 .isInstanceOf(InvalidConfigurationException.class)
                 .hasMessageContaining("accounts").hasMessageContaining("maxRetryDelay");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PT0S", "PT-1S"})
+    void shouldRejectAHandlerTimeoutThatIsNotPositive(String handlerTimeout) {
+        AsyncKafkaProps domainProps = AsyncKafkaProps.builder().handlerTimeout(Duration.parse(handlerTimeout)).build();
+
+        assertThatThrownBy(() -> KafkaBrokerProvider.checkHandlerTimeout("accounts", domainProps))
+                .isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageContaining("accounts").hasMessageContaining("handlerTimeout");
+    }
+
+    @Test
+    void shouldAcceptAPositiveHandlerTimeoutOrNone() {
+        AsyncKafkaProps withTimeout = AsyncKafkaProps.builder().handlerTimeout(Duration.ofSeconds(30)).build();
+
+        assertThatCode(() -> KafkaBrokerProvider.checkHandlerTimeout("accounts", withTimeout))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> KafkaBrokerProvider.checkHandlerTimeout("accounts", new AsyncKafkaProps()))
+                .doesNotThrowAnyException();
     }
 }
