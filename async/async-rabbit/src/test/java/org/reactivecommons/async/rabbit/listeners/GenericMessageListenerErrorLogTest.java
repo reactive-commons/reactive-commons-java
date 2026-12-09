@@ -11,6 +11,7 @@ import com.rabbitmq.client.Delivery;
 import com.rabbitmq.client.Envelope;
 import com.sun.management.ThreadMXBean;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,7 @@ import static org.mockito.Mockito.mock;
  * A message that keeps failing is logged again on every retry: a retry is logged as one {@code WARN} line, without
  * stack trace, headers or body (those are logged at {@code DEBUG}), while the definitive discard is logged in full.
  */
+@Slf4j
 class GenericMessageListenerErrorLogTest {
 
     private static final String BODY_MARKER = "BODY-MARKER";
@@ -179,8 +181,7 @@ class GenericMessageListenerErrorLogTest {
             long retry = bytesPerLog(delivery, FallbackStrategy.FAST_RETRY);
             long discard = bytesPerLog(delivery, FallbackStrategy.DEFINITIVE_DISCARD);
 
-            System.out.printf("failed message logged: retry %d bytes allocated, in full %d bytes allocated%n", retry,
-                    discard);
+            log.info("failed message logged: retry {} bytes allocated, in full {} bytes allocated", retry, discard);
             assertThat(retry).as("bytes allocated to log a retry").isLessThan(discard / 4);
         } finally {
             logger.detachAppender(rendering);

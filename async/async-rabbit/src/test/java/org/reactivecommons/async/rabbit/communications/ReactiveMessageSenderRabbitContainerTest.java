@@ -9,6 +9,7 @@ import eu.rekawek.toxiproxy.model.Toxic;
 import eu.rekawek.toxiproxy.model.ToxicDirection;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,7 @@ import static org.awaitility.Awaitility.await;
  * The broker queue size is the source of truth for what really reached the broker. The tests are skipped
  * automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ReactiveMessageSenderRabbitContainerTest {
 
@@ -266,9 +268,9 @@ class ReactiveMessageSenderRabbitContainerTest {
             long slowest = outcomes.stream().mapToLong(reactor.util.function.Tuple2::getT1).max().orElse(0);
             long mayHaveBeenPublished = byOutcome.getOrDefault("ok", 0L)
                     + byOutcome.getOrDefault("SendConfirmUnknownException", 0L);
-            System.out.printf("[REAL BROKER] stalled socket: %d sends, slowest %d ms, outcomes %s, stored by the "
-                    + "broker afterwards %d (callers told it may have been published: %d)%n",
-                    messages, slowest, byOutcome, stored, mayHaveBeenPublished);
+            log.info("[REAL BROKER] stalled socket: {} sends, slowest {} ms, outcomes {}, stored by the broker "
+                    + "afterwards {} (callers told it may have been published: {})", messages, slowest, byOutcome,
+                    stored, mayHaveBeenPublished);
 
             assertThat(outcomes).hasSize(messages);
             assertThat(slowest).as("every send terminates within the send timeout")
@@ -302,7 +304,7 @@ class ReactiveMessageSenderRabbitContainerTest {
         for (int i = 0; i < 4; i++) {
             ids.add(admin.basicGet(queue, true).getProps().getMessageId());
         }
-        System.out.println("[REAL BROKER] message ids: " + ids);
+        log.info("[REAL BROKER] message ids: {}", ids);
 
         assertThat(ids.subList(0, 3)).containsExactly("event-123", "event-123", "command-456");
         assertThat(ids.get(3)).as("a query has no business id: a unique one").isNotBlank()
@@ -328,7 +330,7 @@ class ReactiveMessageSenderRabbitContainerTest {
         awaitSettled(early, 20);
         awaitQueueSize(21);
 
-        System.out.printf("[REAL BROKER] right after start-up: sent=21 confirmed=%d failed=%d broker queue=%d%n",
+        log.info("[REAL BROKER] right after start-up: sent=21 confirmed={} failed={} broker queue={}",
                 early.completed.get(), early.failed.get(), queueSize());
         assertThat(early.completed.get()).as("confirmed early messages").isEqualTo(20);
         assertThat(noConfirmError.get()).as("early sendNoConfirm").isNull();
@@ -361,9 +363,9 @@ class ReactiveMessageSenderRabbitContainerTest {
         Counters afterFailure = sendMessages(messageSender, total, EXCHANGE);
         awaitSettled(afterFailure, total);
 
-        System.out.printf("[REAL BROKER] after 404 channel close: poison=%s (in %d ms) | sent=%d completed=%d "
-                        + "failed=%d hanging=%d%n", poisonError.get(), poisonDuration.toMillis(), total,
-                afterFailure.completed.get(), afterFailure.failed.get(), afterFailure.hanging(total));
+        log.info("[REAL BROKER] after 404 channel close: poison={} (in {} ms) | sent={} completed={} failed={} "
+                + "hanging={}", poisonError.get(), poisonDuration.toMillis(), total, afterFailure.completed.get(),
+                afterFailure.failed.get(), afterFailure.hanging(total));
 
         assertThat(poisonError.get()).as("the poison message was written, then its channel was closed: in doubt")
                 .isInstanceOf(SendConfirmUnknownException.class);
@@ -411,9 +413,9 @@ class ReactiveMessageSenderRabbitContainerTest {
         }
         awaitQueueSize(5 + later);
 
-        System.out.printf("[REAL BROKER] sendNoConfirm after the channel failure: first=%s (caller waited %d ms) | "
-                        + "later sends=%d errors=%d reached the broker=%d%n", afterFailureError.get(),
-                blocked.toMillis(), later, laterErrors.size(), queueSize() - 5);
+        log.info("[REAL BROKER] sendNoConfirm after the channel failure: first={} (caller waited {} ms) | later "
+                + "sends={} errors={} reached the broker={}", afterFailureError.get(), blocked.toMillis(), later,
+                laterErrors.size(), queueSize() - 5);
         assertThat(blocked).as("the caller is not blocked by a retry loop").isLessThan(Duration.ofSeconds(1));
         assertThat(afterFailureError.get()).as("a message that could not be published is reported as failed")
                 .isInstanceOf(SendFailureNoAckException.class);
@@ -445,8 +447,8 @@ class ReactiveMessageSenderRabbitContainerTest {
         Counters inDoubt = sendMessages(messageSender, inFlight, EXCHANGE, inDoubtErrors);
         await().during(Duration.ofMillis(1_500)).atMost(Duration.ofSeconds(3))
                 .until(() -> inDoubt.completed.get() == 0);
-        System.out.printf("[REAL BROKER] in flight: sent=%d, confirmed to caller=%d, already stored by broker=%d%n",
-                inFlight, inDoubt.completed.get(), queueSize() - 20);
+        log.info("[REAL BROKER] in flight: sent={}, confirmed to caller={}, already stored by broker={}", inFlight,
+                inDoubt.completed.get(), queueSize() - 20);
         assertThat(inDoubt.completed.get()).as("no confirm can arrive while the broker is silent").isZero();
 
         // 3. Connection loss: the network is cut, the sender sees the connection die, then the network is restored.
@@ -458,9 +460,9 @@ class ReactiveMessageSenderRabbitContainerTest {
         awaitSettled(inDoubt, inFlight);
 
         int storedByBroker = queueSize() - 20;
-        System.out.printf("[REAL BROKER] connection recovered. In-flight messages: completed=%d failed=%d "
-                        + "pending=%d (broker stored %d of them)%n",
-                inDoubt.completed.get(), inDoubt.failed.get(), inDoubt.hanging(inFlight), storedByBroker);
+        log.info("[REAL BROKER] connection recovered. In-flight messages: completed={} failed={} pending={} (broker "
+                + "stored {} of them)", inDoubt.completed.get(), inDoubt.failed.get(), inDoubt.hanging(inFlight),
+                storedByBroker);
 
         // The in-flight messages are in doubt: the broker has them, but the client cannot know it. The callers are
         // told so (at-least-once: they decide whether to re-send).
@@ -477,12 +479,10 @@ class ReactiveMessageSenderRabbitContainerTest {
 
         int brokerQueue = queueSize();
         int channelsAfter = senderChannelsOnTheBroker();
-        System.out.printf("[REAL BROKER] after recovery: new sends=%d completed=%d failed=%d hanging=%d | "
-                        + "old in-flight messages: completed=%d failed=%d | broker queue=%d | "
-                        + "sender channels before=%d after=%d%n",
-                afterTotal, afterRecovery.completed.get(), afterRecovery.failed.get(),
-                afterRecovery.hanging(afterTotal), inDoubt.completed.get(), inDoubt.failed.get(), brokerQueue,
-                channelsBefore, channelsAfter);
+        log.info("[REAL BROKER] after recovery: new sends={} completed={} failed={} hanging={} | old in-flight "
+                + "messages: completed={} failed={} | broker queue={} | sender channels before={} after={}", afterTotal,
+                afterRecovery.completed.get(), afterRecovery.failed.get(), afterRecovery.hanging(afterTotal),
+                inDoubt.completed.get(), inDoubt.failed.get(), brokerQueue, channelsBefore, channelsAfter);
 
         assertThat(afterRecovery.completed.get()).as("every new message is confirmed").isEqualTo(afterTotal);
         assertThat(afterRecovery.hanging(afterTotal)).isZero();

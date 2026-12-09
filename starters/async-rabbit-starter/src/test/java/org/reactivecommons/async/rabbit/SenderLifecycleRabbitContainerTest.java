@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -33,6 +34,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class SenderLifecycleRabbitContainerTest {
 
@@ -75,8 +77,8 @@ class SenderLifecycleRabbitContainerTest {
         Set<String> afterClose = senderThreads();
         afterClose.retainAll(created);
 
-        System.out.printf("[REAL BROKER] sender threads created=%d, still alive 10 s after closing the "
-                + "application=%d%n", created.size(), afterClose.size());
+        log.info("[REAL BROKER] sender threads created={}, still alive 10 s after closing the application={}",
+                created.size(), afterClose.size());
         assertThat(afterClose).as("sender threads left after closing the application").isEmpty();
     }
 

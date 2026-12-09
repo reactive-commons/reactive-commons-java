@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.communications;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import static org.awaitility.Awaitility.await;
  * keeps receiving deliveries nobody acknowledges).
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ReceiverConsumeFailureRabbitContainerTest {
 
@@ -67,7 +69,7 @@ class ReceiverConsumeFailureRabbitContainerTest {
             throw new IllegalStateException("channel callback failure");
         }));
 
-        System.out.printf("[REAL BROKER] channel callback failure: %s%n", outcome);
+        log.info("[REAL BROKER] channel callback failure: {}", outcome);
         assertThat(outcome).isEqualTo("channels=0, consumers=0");
     }
 
@@ -77,7 +79,7 @@ class ReceiverConsumeFailureRabbitContainerTest {
             throw new IllegalStateException("registration callback failure");
         }));
 
-        System.out.printf("[REAL BROKER] registration callback failure: %s%n", outcome);
+        log.info("[REAL BROKER] registration callback failure: {}", outcome);
         assertThat(outcome).isEqualTo("channels=0, consumers=0");
     }
 

@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
 import org.reactivecommons.api.domain.DomainEvent;
@@ -47,6 +48,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ListenerSchedulersRabbitContainerTest {
 
@@ -114,9 +116,9 @@ class ListenerSchedulersRabbitContainerTest {
             assertThat(handled.await(90, TimeUnit.SECONDS)).as("every command was handled").isTrue();
             long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
-            System.out.printf("[REAL BROKER] %d commands that block %d ms each (maxConcurrency=250): peak of handlers "
-                            + "running at the same time=%d, total time=%d ms (%d msg/s)%n", BLOCKING_COMMANDS,
-                    BLOCKING_MILLIS, PEAK.get(), millis, BLOCKING_COMMANDS * 1000L / millis);
+            log.info("[REAL BROKER] {} commands that block {} ms each (maxConcurrency=250): peak of handlers running "
+                    + "at the same time={}, total time={} ms ({} msg/s)", BLOCKING_COMMANDS, BLOCKING_MILLIS,
+                    PEAK.get(), millis, BLOCKING_COMMANDS * 1000L / millis);
             assertThat(PEAK.get()).as("handlers running at the same time").isGreaterThanOrEqualTo(200);
         }
     }
@@ -147,10 +149,10 @@ class ListenerSchedulersRabbitContainerTest {
         await().atMost(Duration.ofSeconds(10)).until(() -> handlerThreads().size() <= before);
         List<String> afterClose = handlerThreads();
 
-        System.out.printf("[REAL BROKER] 3 listeners (events, commands, queries), handlers that do not block: handler "
-                        + "threads created: cold start=%d, then %d more with sustained traffic (36 before: 12 per "
-                        + "listener); still alive 10 s after closing the application=%d%n", warmUpThreads,
-                createdInSteadyState, afterClose.size() - before);
+        log.info("[REAL BROKER] 3 listeners (events, commands, queries), handlers that do not block: handler threads "
+                + "created: cold start={}, then {} more with sustained traffic (36 before: 12 per listener); still "
+                + "alive 10 s after closing the application={}", warmUpThreads, createdInSteadyState,
+                afterClose.size() - before);
         assertThat(whileRunning).as("no thread belongs to a single listener")
                 .noneMatch(name -> name.startsWith("Application"));
         // the starvation monitor may add a few threads when the CPUs are busy elsewhere (e.g. a shared CI runner that

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -39,6 +40,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * on it is in doubt, as the broker does not say which one closed it.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ExchangeDeclarationFailureRabbitContainerTest {
 
@@ -87,7 +89,7 @@ class ExchangeDeclarationFailureRabbitContainerTest {
             });
             RCHealth health = provider.healthCheck().block(Duration.ofSeconds(5));
 
-            System.out.printf("[REAL BROKER] declaration warnings=%s, health=%s%n", warnings, health);
+            log.info("[REAL BROKER] declaration warnings={}, health={}", warnings, health);
             assertThat(warnings).as("failed declaration logged")
                     .anySatisfy(warning -> assertThat(warning).contains(exchange, "could not be declared",
                             "ACCESS_REFUSED"));

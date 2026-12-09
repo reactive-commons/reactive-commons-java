@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * The application is the busiest one of the documentation: sending, and listening to events, commands and queries,
  * with {@code listenReplies=true}. The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class PublishThroughputRabbitContainerTest {
 
@@ -92,19 +94,18 @@ class PublishThroughputRabbitContainerTest {
             // 1. target rate
             Stats[] plain = drive(bus, discards, SECONDS, TARGET_RATE, 0);
             int plainArrived = settledCount(admin, eventsQueue, plain[0].confirmed());
-            System.out.printf("[REAL BROKER] %d events/s for %d s, %d channels on the connection%n", TARGET_RATE,
-                    SECONDS, channels);
-            System.out.println("[REAL BROKER]   " + plain[0] + " | reached the broker=" + plainArrived);
+            log.info("[REAL BROKER] {} events/s for {} s, {} channels on the connection", TARGET_RATE, SECONDS,
+                    channels);
+            log.info("[REAL BROKER]   {} | reached the broker={}", plain[0], plainArrived);
             admin.queuePurge(eventsQueue);
 
             // 2. target rate while 10% of it is notified as discards
             Stats[] mixed = drive(bus, discards, SECONDS, TARGET_RATE, DISCARD_RATE);
             int mixedEvents = settledCount(admin, eventsQueue, mixed[0].confirmed());
             int mixedDiscards = settledCount(admin, discardsQueue, mixed[1].confirmed());
-            System.out.printf("[REAL BROKER] %d events/s + %d discards/s for %d s%n", TARGET_RATE, DISCARD_RATE,
-                    SECONDS);
-            System.out.println("[REAL BROKER]   " + mixed[0] + " | reached the broker=" + mixedEvents);
-            System.out.println("[REAL BROKER]   " + mixed[1] + " | reached the broker=" + mixedDiscards);
+            log.info("[REAL BROKER] {} events/s + {} discards/s for {} s", TARGET_RATE, DISCARD_RATE, SECONDS);
+            log.info("[REAL BROKER]   {} | reached the broker={}", mixed[0], mixedEvents);
+            log.info("[REAL BROKER]   {} | reached the broker={}", mixed[1], mixedDiscards);
             admin.queuePurge(eventsQueue);
 
             // 3. ceiling: as fast as the broker confirms, 2000 events in flight
@@ -118,8 +119,8 @@ class PublishThroughputRabbitContainerTest {
                     }), 2_000)
                     .blockLast(Duration.ofMinutes(3));
             double ceiling = total / ((System.nanoTime() - start) / 1e9);
-            System.out.printf("[REAL BROKER] ceiling (2000 in flight): %d events, %d failed, %.0f confirmed/s, "
-                    + "channels on the connection=%d%n", total, failed.get(), ceiling,
+            log.info("[REAL BROKER] ceiling (2000 in flight): {} events, {} failed, {} confirmed/s, channels on the "
+                    + "connection={}", total, failed.get(), String.format("%.0f", ceiling),
                     RabbitScenarioSupport.settledChannels(RABBIT, "perf-app-"));
 
             for (Stats stats : new Stats[]{plain[0], mixed[0], mixed[1]}) {
@@ -222,8 +223,7 @@ class PublishThroughputRabbitContainerTest {
             Arrays.sort(sorted);
             double seconds = Math.max(1e-9, (lastConfirmation - start) / 1e9);
             if (!failures.isEmpty() || pending() > 0) {
-                System.out.println("[REAL BROKER]   " + name + " failures: " + failures + ", still pending: "
-                        + pending());
+                log.info("[REAL BROKER]   {} failures: {}, still pending: {}", name, failures, pending());
             }
             return new Stats(name, latenciesMicros.length(), confirmed.get(), failed.get() + pending(),
                     confirmed.get() / seconds, percentile(sorted, 0.50), percentile(sorted, 0.95),

@@ -1,6 +1,7 @@
 package org.reactivecommons.async.rabbit;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.rabbit.RabbitScenarioSupport.Scenario;
@@ -27,6 +28,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * subscriber-side liveness surfaces to the health indicator and the metrics - mirroring what we already assert
  * for the publisher side.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class SubscriberHealthRabbitContainerTest {
 
@@ -61,7 +63,7 @@ class SubscriberHealthRabbitContainerTest {
             channel.queueDeclare(QUEUE, true, false, false, Map.of("x-max-length", 1));
 
             RCHealth down = awaitStatus(provider, RCHealth.Status.DOWN, Duration.ofSeconds(15));
-            System.out.println("[REAL BROKER] listener whose queue cannot be declared: " + down.details());
+            log.info("[REAL BROKER] listener whose queue cannot be declared: {}", down.details());
             assertThat(down.details().get("brokenListeners")).asInstanceOf(InstanceOfAssertFactories.LIST)
                     .contains(QUEUE);
             assertThat(restarts(meterRegistry, "cancel")).as("the broker cancelled the consumer")

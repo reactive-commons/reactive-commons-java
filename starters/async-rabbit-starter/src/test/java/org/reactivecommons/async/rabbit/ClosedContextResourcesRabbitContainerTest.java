@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit;
 
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -48,6 +49,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * one (the Netty event loop group, the global schedulers) are kept.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ClosedContextResourcesRabbitContainerTest {
 
@@ -89,7 +91,7 @@ class ClosedContextResourcesRabbitContainerTest {
             await().alias("no connection of the closed context left on the broker").atMost(Duration.ofSeconds(15))
                     .during(Duration.ofSeconds(1)).pollInterval(Duration.ofMillis(200))
                     .until(() -> RabbitScenarioSupport.connectionsOf(RABBIT, "ccg-") == 0);
-            System.out.printf("[REAL BROKER] context closed while opening %d connection(s): connections left=%d%n",
+            log.info("[REAL BROKER] context closed while opening {} connection(s): connections left={}",
                     closedGate.attempts.get(), RabbitScenarioSupport.connectionsOf(RABBIT, "ccg-"));
         }
     }
@@ -111,8 +113,8 @@ class ClosedContextResourcesRabbitContainerTest {
 
             Map<String, Long> leftThreads = threadsStartedAfter(before);
             int connections = RabbitScenarioSupport.connectionsOf(RABBIT, "ccc-");
-            System.out.printf("[REAL BROKER] closed context: connections=%d, channels=%s, threads left=%s%n",
-                    connections, RabbitScenarioSupport.channelsOf(RABBIT, "ccc-"), leftThreads);
+            log.info("[REAL BROKER] closed context: connections={}, channels={}, threads left={}", connections,
+                    RabbitScenarioSupport.channelsOf(RABBIT, "ccc-"), leftThreads);
             assertThat(connections).as("connections of the closed context").isZero();
             assertThat(leftThreads).as("threads of the channel pool of the closed context")
                     .doesNotContainKey("sender-channel-pool-#");
@@ -153,8 +155,8 @@ class ClosedContextResourcesRabbitContainerTest {
                     .then(Mono.<Throwable>empty())
                     .onErrorResume(Mono::just)
                     .block();
-            System.out.printf("[REAL BROKER] after closing a context with the same properties: connections=%d, "
-                    + "publish of the running one=%s%n", connections, error == null ? "ok" : error);
+            log.info("[REAL BROKER] after closing a context with the same properties: connections={}, publish of the "
+                    + "running one={}", connections, error == null ? "ok" : error.toString());
             assertThat(connections).as("connections left: those of the running context").isEqualTo(2);
             assertThat(error).as("publish of the running context").isNull();
         }

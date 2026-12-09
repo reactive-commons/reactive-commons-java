@@ -8,6 +8,7 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.MessageProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ import static org.awaitility.Awaitility.await;
  * even once the channel is recovered.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class DefaultExceptionHandlersRabbitContainerTest {
 
@@ -101,8 +103,8 @@ class DefaultExceptionHandlersRabbitContainerTest {
         Throwable error = catchThrowable(delivery::ack);
         long ackMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
-        System.out.printf("[REAL BROKER] acknowledgment of a delivery of a closed channel: returned after %d ms, "
-                + "error=%s, warnings=%s%n", ackMillis, error, warnings.list);
+        log.info("[REAL BROKER] acknowledgment of a delivery of a closed channel: returned after {} ms, error={}, "
+                + "warnings={}", ackMillis, error, warnings.list);
         consumer.dispose();
         receiver.close();
         assertThat(ackMillis).as("time the acknowledgment blocked its thread").isLessThan(500);
@@ -123,8 +125,8 @@ class DefaultExceptionHandlersRabbitContainerTest {
                 .block(Duration.ofSeconds(30)));
         long publishMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
-        System.out.printf("[REAL BROKER] publish while the connection is being recovered: returned after %d ms, "
-                + "error=%s%n", publishMillis, error);
+        log.info("[REAL BROKER] publish while the connection is being recovered: returned after {} ms, error={}",
+                publishMillis, String.valueOf(error));
         sender.close();
         assertThat(publishMillis).as("time the publish blocked its thread").isLessThan(500);
         assertThat(error).as("publish that could not be sent").isNotNull();

@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -31,6 +32,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * report the second run, and that the meters of a closed application are removed from the registry.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class SharedMeterRegistryRabbitContainerTest {
 
@@ -64,8 +66,8 @@ class SharedMeterRegistryRabbitContainerTest {
             RabbitScenarioSupport.awaitConsumers(RABBIT, QUEUE);
             double consumerActive = gauge("reactive_commons.consumer.active", "queue", QUEUE);
             double confirmFlowsLive = gauge("reactive_commons.publish.flow.live", "kind", "confirm");
-            System.out.printf("[REAL BROKER] second run: consumer.active=%s publish.flow.live{confirm}=%s%n",
-                    consumerActive, confirmFlowsLive);
+            log.info("[REAL BROKER] second run: consumer.active={} publish.flow.live{confirm}={}", consumerActive,
+                    confirmFlowsLive);
             assertThat(consumerActive).as("consumer.active of the running listener").isEqualTo(1.0);
             assertThat(confirmFlowsLive).as("publish.flow.live of the running sender").isEqualTo(4.0);
         }
@@ -74,7 +76,7 @@ class SharedMeterRegistryRabbitContainerTest {
                 .filter(meter -> meter.getId().getName().startsWith("reactive_commons.consumer.")
                         || meter.getId().getName().startsWith("reactive_commons.publish."))
                 .count();
-        System.out.printf("[REAL BROKER] consumer/publish meters left in the registry after closing: %d%n", leftovers);
+        log.info("[REAL BROKER] consumer/publish meters left in the registry after closing: {}", leftovers);
         assertThat(leftovers).as("consumer and publish meters of closed applications").isZero();
     }
 
@@ -99,9 +101,9 @@ class SharedMeterRegistryRabbitContainerTest {
             double confirmFlowsLive = gauge("reactive_commons.publish.flow.live", "kind", "confirm");
             double consumerActive = gauge("reactive_commons.consumer.active", "queue", QUEUE);
 
-            System.out.printf("[REAL BROKER] running application after the other closed: publish.outcome{ack} "
-                            + "%s -> %s, publish.flow.live{confirm}=%s, consumer.active=%s%n", acksBefore, acksAfter,
-                    confirmFlowsLive, consumerActive);
+            log.info("[REAL BROKER] running application after the other closed: publish.outcome{ack} {} -> {}, "
+                    + "publish.flow.live{confirm}={}, consumer.active={}", acksBefore, acksAfter, confirmFlowsLive,
+                    consumerActive);
             assertThat(acksAfter - acksBefore).as("acks of the running application counted").isEqualTo(10.0);
             assertThat(confirmFlowsLive).as("publish.flow.live of the running application").isEqualTo(4.0);
             assertThat(consumerActive).as("consumer.active of the running application").isEqualTo(1.0);

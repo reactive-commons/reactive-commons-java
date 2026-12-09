@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
@@ -31,6 +32,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class TopologyBeforePublishRabbitContainerTest {
 
@@ -57,8 +59,8 @@ class TopologyBeforePublishRabbitContainerTest {
                     .onErrorResume(Mono::just)
                     .block();
 
-            System.out.printf("[REAL BROKER] first event right after the start: %s%n",
-                    error == null ? "published" : error);
+            log.info("[REAL BROKER] first event right after the start: {}",
+                    error == null ? "published" : error.toString());
             assertThat(error).as("the first event published after the start").isNull();
         }
     }
@@ -78,8 +80,7 @@ class TopologyBeforePublishRabbitContainerTest {
             await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5))
                     .until(() -> consumersOf(replyQueue) <= 1);
             int consumers = consumersOf(replyQueue);
-            System.out.printf("[REAL BROKER] consumers of the reply queue after requesting the gateway twice: %d%n",
-                    consumers);
+            log.info("[REAL BROKER] consumers of the reply queue after requesting the gateway twice: {}", consumers);
             assertThat(consumers).as("consumers of the reply queue").isEqualTo(1);
         }
     }

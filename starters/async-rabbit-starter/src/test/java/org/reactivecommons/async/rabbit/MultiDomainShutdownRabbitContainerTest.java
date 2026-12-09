@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
 import org.reactivecommons.async.api.DirectAsyncGateway;
@@ -32,6 +33,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * before killing it in the middle of the shutdown.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class MultiDomainShutdownRabbitContainerTest {
 
@@ -78,8 +80,8 @@ class MultiDomainShutdownRabbitContainerTest {
         }
 
         long drainMillis = RabbitMQBrokerProvider.DRAIN_TIMEOUT.toMillis();
-        System.out.printf("[REAL BROKER] 2 domains with a delivery in flight that never finishes (drain timeout %d "
-                + "ms): application closed in %d ms%n", drainMillis, closeMillis);
+        log.info("[REAL BROKER] 2 domains with a delivery in flight that never finishes (drain timeout {} ms): "
+                + "application closed in {} ms", drainMillis, closeMillis);
         assertThat(closeMillis).as("time to close the application").isLessThan(drainMillis * 3 / 2);
     }
 }

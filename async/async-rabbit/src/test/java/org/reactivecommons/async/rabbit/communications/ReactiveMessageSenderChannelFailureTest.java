@@ -5,6 +5,7 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.ConfirmListener;
 import com.rabbitmq.client.ShutdownListener;
 import com.rabbitmq.client.ShutdownSignalException;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.commons.converters.MessageConverter;
 import org.reactivecommons.async.commons.exceptions.SendConfirmUnknownException;
@@ -54,6 +55,7 @@ import static org.mockito.Mockito.when;
  * <p>Expected behavior: every send finishes (success or error) within a bounded time with its own outcome, and a
  * flow whose channel failed is replaced by a new one.
  */
+@Slf4j
 class ReactiveMessageSenderChannelFailureTest {
 
     /**
@@ -104,8 +106,8 @@ class ReactiveMessageSenderChannelFailureTest {
         int total = 200;
         Counters afterFailure = sendMessages(messageSender, total);
         awaitSettled(afterFailure, total);
-        System.out.printf("After channel error: sent=%d completed=%d failed=%d hanging=%d%n",
-                total, afterFailure.completed.get(), afterFailure.failed.get(), afterFailure.hanging(total));
+        log.info("After channel error: sent={} completed={} failed={} hanging={}", total, afterFailure.completed.get(),
+                afterFailure.failed.get(), afterFailure.hanging(total));
 
         assertThat(afterFailure.completed.get()).as("confirmed messages").isEqualTo(total);
         assertThat(afterFailure.failed.get()).as("failed messages").isZero();

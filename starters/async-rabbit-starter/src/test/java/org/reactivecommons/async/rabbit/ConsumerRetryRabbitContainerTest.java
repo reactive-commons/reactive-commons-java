@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit;
 
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * How a listener handles messages it cannot process, against a REAL broker: messages without a handler, discard
  * notifications that cannot be published, and queries whose reply cannot be published or whose caller gave up.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConsumerRetryRabbitContainerTest {
 
@@ -79,8 +81,8 @@ class ConsumerRetryRabbitContainerTest {
             emit(context, "stale.event");
 
             boolean discarded = eventually(() -> messages(queue) == 0 && messageCount(channel, probe) == 1);
-            System.out.println("[REAL BROKER] event without handler: queue=" + messages(queue) + " dlq notifications="
-                    + messageCount(channel, probe));
+            log.info("[REAL BROKER] event without handler: queue={} dlq notifications={}", messages(queue),
+                    messageCount(channel, probe));
             assertThat(discarded).as("discarded and notified, not requeued forever").isTrue();
         }
     }
@@ -99,8 +101,8 @@ class ConsumerRetryRabbitContainerTest {
                     UUID.randomUUID().toString(), Map.of()), queue).block(Duration.ofSeconds(10));
 
             boolean discarded = eventually(() -> messages(queue) == 0 && messageCount(channel, probe) == 1);
-            System.out.println("[REAL BROKER] command without handler: queue=" + messages(queue)
-                    + " dlq notifications=" + messageCount(channel, probe));
+            log.info("[REAL BROKER] command without handler: queue={} dlq notifications={}", messages(queue),
+                    messageCount(channel, probe));
             assertThat(discarded).as("discarded and notified, not requeued forever").isTrue();
         }
     }
@@ -131,8 +133,8 @@ class ConsumerRetryRabbitContainerTest {
             channel.exchangeDeclare(EVENTS_EXCHANGE, "topic", true);
             String probe = probeQueue(channel, "failing.event.dlq");
             boolean notified = eventually(() -> messages(queue) == 0 && messageCount(channel, probe) >= 1);
-            System.out.println("[REAL BROKER] discard notification failing: message kept in the queue="
-                    + whileUnnotified + ", then notified=" + notified + " after " + executions.get() + " executions");
+            log.info("[REAL BROKER] discard notification failing: message kept in the queue={}, then notified={} "
+                    + "after {} executions", whileUnnotified, notified, executions.get());
 
             assertThat(whileUnnotified).as("not acknowledged while its discard is not notified").isEqualTo(1);
             assertThat(notified).as("discarded once the notification can be published").isTrue();
@@ -159,8 +161,8 @@ class ConsumerRetryRabbitContainerTest {
             boolean acknowledged = eventually(() -> executions.get() >= 1 && messages(queue) == 0);
             // a requeued message would be handled again (retryDelay is 1 s)
             await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5)).until(() -> executions.get() <= 1);
-            System.out.println("[REAL BROKER] discard notification returned: queue=" + messages(queue)
-                    + " executions=" + executions.get());
+            log.info("[REAL BROKER] discard notification returned: queue={} executions={}", messages(queue),
+                    executions.get());
 
             assertThat(acknowledged).as("discarded and acknowledged, not requeued").isTrue();
             assertThat(executions.get()).as("the handler is not run again").isEqualTo(1);
@@ -191,8 +193,7 @@ class ConsumerRetryRabbitContainerTest {
             assertThat(eventually(state::isBlocked)).isTrue();
             release.complete(null); // the reply is published now, while blocked: it fails
             await().during(Duration.ofSeconds(5)).atMost(Duration.ofSeconds(7)).until(() -> executions.get() == 1);
-            System.out.println("[REAL BROKER] query whose reply could not be published: executions="
-                    + executions.get());
+            log.info("[REAL BROKER] query whose reply could not be published: executions={}", executions.get());
 
             assertThat(executions.get()).as("handled once, not re-executed").isEqualTo(1);
         }
@@ -219,8 +220,8 @@ class ConsumerRetryRabbitContainerTest {
                 return executed == seen.getAndSet(executed);
             });
             int afterTimeout = executions.get();
-            System.out.println("[REAL BROKER] failing query: caller got " + callerOutcome + "; executions "
-                    + afterTimeout + " -> " + executions.get() + ", left in the queue " + messages("qexp-app.query"));
+            log.info("[REAL BROKER] failing query: caller got {}; executions {} -> {}, left in the queue {}",
+                    callerOutcome, afterTimeout, executions.get(), messages("qexp-app.query"));
 
             assertThat(executions.get()).as("no retry once the caller timed out").isEqualTo(afterTimeout);
             assertThat(messages("qexp-app.query")).isZero();
@@ -244,8 +245,8 @@ class ConsumerRetryRabbitContainerTest {
 
             boolean acknowledged = eventually(() -> messages("qdis-app.query") == 0);
             await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5)).until(() -> executions.get() <= 1);
-            System.out.println("[REAL BROKER] query discarded by timeout: acknowledged=" + acknowledged
-                    + ", left in the queue " + messages("qdis-app.query") + ", executions " + executions.get());
+            log.info("[REAL BROKER] query discarded by timeout: acknowledged={}, left in the queue {}, executions {}",
+                    acknowledged, messages("qdis-app.query"), executions.get());
 
             assertThat(acknowledged).isTrue();
             assertThat(messages("qdis-app.query")).isZero();
@@ -278,8 +279,8 @@ class ConsumerRetryRabbitContainerTest {
 
             boolean discarded = eventually(() -> messages(queue) == 0 && messageCount(channel, probe) == 1);
             await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(4)).until(() -> executions.get() == 0);
-            System.out.println("[REAL BROKER] query without reply headers: discarded=" + discarded
-                    + ", executions=" + executions.get() + ", left in the queue " + messages(queue));
+            log.info("[REAL BROKER] query without reply headers: discarded={}, executions={}, left in the queue {}",
+                    discarded, executions.get(), messages(queue));
 
             assertThat(discarded).as("discarded and notified").isTrue();
             assertThat(executions.get()).as("its handler is not run").isZero();

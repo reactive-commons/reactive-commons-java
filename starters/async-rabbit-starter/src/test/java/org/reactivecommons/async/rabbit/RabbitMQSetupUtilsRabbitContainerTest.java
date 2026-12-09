@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit;
 
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.rabbit.communications.ReactiveMessageSender;
 import org.reactivecommons.async.rabbit.communications.TopologyCreator;
@@ -43,6 +44,7 @@ import static reactor.rabbitmq.ExchangeSpecification.exchange;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class RabbitMQSetupUtilsRabbitContainerTest {
 
@@ -107,7 +109,7 @@ class RabbitMQSetupUtilsRabbitContainerTest {
         // 3. The broker closes the connection (e.g. node restart, admin action): DOWN while the client recovers it.
         RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "health test");
         RCHealth down = awaitStatus(health, RCHealth.Status.DOWN, Duration.ofSeconds(10));
-        System.out.println("[REAL BROKER] health while recovering: " + down.details());
+        log.info("[REAL BROKER] health while recovering: {}", down.details());
         assertThat(down.details().get("error").toString()).startsWith("Connection to RabbitMQ is closed");
 
         // 4. UP again after the automatic recovery (default network recovery interval: 5 s).
@@ -138,8 +140,8 @@ class RabbitMQSetupUtilsRabbitContainerTest {
         await().during(Duration.ofSeconds(8)).atMost(Duration.ofSeconds(10))
                 .until(() -> !connection.isOpen() && RabbitScenarioSupport.connectionsOf(RABBIT, "tc-release-") == 0);
         int connections = RabbitScenarioSupport.connectionsOf(RABBIT, "tc-release-");
-        System.out.println("[REAL BROKER] connection released while recovering: open=" + connection.isOpen()
-                + ", listed by the broker=" + connections);
+        log.info("[REAL BROKER] connection released while recovering: open={}, listed by the broker={}",
+                connection.isOpen(), connections);
         assertThat(connection.isOpen()).as("not recovered once released").isFalse();
         assertThat(connections).as("listed by the broker").isZero();
     }
@@ -171,7 +173,7 @@ class RabbitMQSetupUtilsRabbitContainerTest {
         List<String> output = runInSeparateJvm(ContextRestartProbe.class, scenario, RABBIT.getHost(),
                 String.valueOf(RABBIT.getAmqpPort()), RABBIT.getAdminUsername(), RABBIT.getAdminPassword());
         List<String> results = output.stream().filter(line -> line.startsWith("PROBE ")).toList();
-        System.out.println("[REAL BROKER] " + scenario + " contexts probe: " + results);
+        log.info("[REAL BROKER] {} contexts probe: {}", scenario, results);
         return results;
     }
 

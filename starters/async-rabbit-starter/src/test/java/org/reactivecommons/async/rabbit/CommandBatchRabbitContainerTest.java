@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
@@ -32,6 +33,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * Sends batches of commands with {@code RabbitDirectAsyncGateway.sendCommands} to a REAL RabbitMQ broker.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class CommandBatchRabbitContainerTest {
 
@@ -59,8 +61,8 @@ class CommandBatchRabbitContainerTest {
             long elapsed = System.currentTimeMillis() - start;
 
             long delivered = messagesIn(connection, queue, 10);
-            System.out.printf("[REAL BROKER] slow healthy batch (send timeout 1s): error=%s after %d ms, "
-                    + "produced=%d, delivered=%d%n", error, elapsed, produced.get(), delivered);
+            log.info("[REAL BROKER] slow healthy batch (send timeout 1s): error={} after {} ms, produced={}, "
+                    + "delivered={}", error, elapsed, produced.get(), delivered);
             assertThat(error).as("outcome of a healthy batch longer than the send timeout").isNull();
             assertThat(delivered).as("messages delivered").isEqualTo(10);
         }
@@ -83,8 +85,8 @@ class CommandBatchRabbitContainerTest {
             Throwable error = outcome(gateway(context).sendCommands(commands, target).then());
 
             long delivered = messagesIn(connection, queue, 3);
-            System.out.printf("[REAL BROKER] batch with rejected messages: produced=%d, delivered=%d, error=%s%n",
-                    produced.get(), delivered, error);
+            log.info("[REAL BROKER] batch with rejected messages: produced={}, delivered={}, error={}", produced.get(),
+                    delivered, String.valueOf(error));
             assertThat(error).as("outcome of a batch with rejected messages")
                     .isInstanceOf(SendFailureNoAckException.class);
             assertThat(produced.get()).as("commands taken from the batch").isEqualTo(10);
@@ -129,8 +131,8 @@ class CommandBatchRabbitContainerTest {
                 rabbitmqctl("set_vm_memory_high_watermark", "0.4");
             }
 
-            System.out.printf("[REAL BROKER] batch during a memory alarm (send timeout 1s): error=%s %d ms after its "
-                    + "last message%n", error, sinceLastMessage);
+            log.info("[REAL BROKER] batch during a memory alarm (send timeout 1s): error={} {} ms after its last "
+                    + "message", error, sinceLastMessage);
             assertThat(error).as("outcome of a batch whose messages are not confirmed")
                     .isInstanceOf(SendConfirmUnknownException.class)
                     .hasMessageContaining("(in doubt)")

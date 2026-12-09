@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -25,6 +26,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * which is safe to emit again, from one that may have been, which can be duplicated by emitting it again.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class DomainEventBusFailureRabbitContainerTest {
 
@@ -42,8 +44,8 @@ class DomainEventBusFailureRabbitContainerTest {
             Throwable error = catchThrowable(() -> Mono.from(bus.emit(new DomainEvent<>("nobody.listens",
                     UUID.randomUUID().toString(), Map.of()))).block(Duration.ofSeconds(30)));
 
-            System.out.printf("[REAL BROKER] emitter of a returned event got %s (cause: %s)%n", error,
-                    error == null ? null : error.getCause());
+            log.info("[REAL BROKER] emitter of a returned event got {} (cause: {})", error,
+                    String.valueOf(error == null ? null : error.getCause()));
             assertThat(error).as("error the emitter of a returned event gets")
                     .isInstanceOf(SendFailureReturnedException.class);
         }

@@ -1,6 +1,7 @@
 package org.reactivecommons.async.rabbit;
 
 import com.rabbitmq.client.Connection;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -48,6 +49,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * Subscriber-side resilience against a REAL broker: what a caller sees when a reply is lost, what happens to a hung
  * handler, and how the health check reports a listener that recovered or keeps failing.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class SubscriberResilienceRabbitContainerTest {
 
@@ -85,8 +87,8 @@ class SubscriberResilienceRabbitContainerTest {
                 closeConnection("req1-app-", "-listener");
                 Throwable outcome = outcomeOf(reply);
                 long elapsedMs = Duration.ofNanos(System.nanoTime() - t0).toMillis();
-                System.out.println("[REAL BROKER] reply lost on connection loss #" + loss + ": " + outcome
-                        + " " + elapsedMs + " ms after the connection was closed");
+                log.info("[REAL BROKER] reply lost on connection loss #{}: {} {} ms after the connection was closed",
+                        loss, outcome, elapsedMs);
 
                 assertThat(outcome).as("loss #%d: the caller is told the reply is lost", loss)
                         .isInstanceOf(ReplyLostOnReconnectException.class);
@@ -120,8 +122,8 @@ class SubscriberResilienceRabbitContainerTest {
             ExecResult deleted = RABBIT.execInContainer("rabbitmqctl", "delete_queue", appReplyQueue);
             assertThat(deleted.getExitCode()).as(deleted.getStderr()).isZero();
             Throwable outcome = outcomeOf(otherDomain);
-            System.out.println("[REAL BROKER] other domain's query after a reply listener restart: " + outcome
-                    + (outcome == null ? " (reply " + otherDomain.getNow(null) + ")" : ""));
+            log.info("[REAL BROKER] other domain's query after a reply listener restart: {}{}", outcome,
+                    (outcome == null ? " (reply " + otherDomain.getNow(null) + ")" : ""));
 
             assertThat(outcome).as("the query of the other domain is answered").isNull();
             assertThat(otherDomain.getNow(null)).isEqualTo("ok");
@@ -147,8 +149,8 @@ class SubscriberResilienceRabbitContainerTest {
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> handlersStarted.get() >= 4 && parkedHandlerThreads() <= 1);
             long parked = parkedHandlerThreads();
-            System.out.println("[REAL BROKER] handler timeout: deliveries=" + handlersStarted.get() + ", interrupted="
-                    + handlersInterrupted.get() + ", handler threads still parked in the handler=" + parked);
+            log.info("[REAL BROKER] handler timeout: deliveries={}, interrupted={}, handler threads still parked in "
+                    + "the handler={}", handlersStarted.get(), handlersInterrupted.get(), parked);
 
             assertThat(handlersStarted.get()).as("the message was redelivered after each timeout")
                     .isGreaterThan(1);

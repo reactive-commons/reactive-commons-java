@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.commons.communications.Message;
@@ -35,6 +36,7 @@ import static org.awaitility.Awaitility.await;
  * that publish their discards through it.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class DiscardProviderRabbitContainerTest {
 
@@ -66,7 +68,7 @@ class DiscardProviderRabbitContainerTest {
         second.close();
 
         boolean closed = awaitConnections("fb-default-", 0);
-        System.out.println("[REAL BROKER] sender of the discard provider closed with its last provider: " + closed);
+        log.info("[REAL BROKER] sender of the discard provider closed with its last provider: {}", closed);
         assertThat(closed).as("not left open once no provider uses it").isTrue();
     }
 

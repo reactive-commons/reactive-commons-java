@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
 import org.reactivecommons.async.api.DirectAsyncGateway;
@@ -35,6 +36,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class GracefulShutdownRabbitContainerTest {
 
@@ -82,8 +84,8 @@ class GracefulShutdownRabbitContainerTest {
                 .until(() -> RabbitScenarioSupport.connectionsOf(RABBIT, "gsd-") == 0);
         long messagesLeft = messagesIn(QUEUE);
         boolean socketCut = RABBIT.getLogs().contains("client unexpectedly closed TCP connection");
-        System.out.printf("[REAL BROKER] handlers finished=%d/%d, messages left in the queue=%d, connection socket "
-                + "cut=%s%n", HANDLED.get(), COMMANDS, messagesLeft, socketCut);
+        log.info("[REAL BROKER] handlers finished={}/{}, messages left in the queue={}, connection socket cut={}",
+                HANDLED.get(), COMMANDS, messagesLeft, socketCut);
 
         assertThat(HANDLED.get()).as("handlers that finished before the application closed").isEqualTo(COMMANDS);
         assertThat(messagesLeft).as("handled messages the broker would redeliver").isZero();

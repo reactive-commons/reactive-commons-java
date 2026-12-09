@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.AsyncQuery;
 import org.reactivecommons.async.api.DirectAsyncGateway;
@@ -34,6 +35,7 @@ import static reactor.rabbitmq.ExchangeSpecification.exchange;
  * topology recovery of the client, which records the declarations made with {@code asyncCompletableRpc}.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class TopologyRecoveryRabbitContainerTest {
 
@@ -103,9 +105,9 @@ class TopologyRecoveryRabbitContainerTest {
 
             double restarts = REGISTRY.find("reactive_commons.consumer.restart").tag("queue", replyQueue)
                     .counters().stream().mapToDouble(Counter::count).sum();
-            System.out.printf("[REAL BROKER] connection loss%s: reply queue consumed again after %d ms, "
-                            + "query=%s, reply listener restarts=%s%n",
-                    channelErrorFirst ? " after a channel error" : "", recoveredAfter, answer, restarts);
+            log.info("[REAL BROKER] connection loss{}: reply queue consumed again after {} ms, query={}, reply "
+                    + "listener restarts={}", channelErrorFirst ? " after a channel error" : "", recoveredAfter, answer,
+                    restarts);
             assertThat(answer).as("answered after the connection loss").isEqualTo("ok");
             assertThat(restarts).as("restarts of the reply listener: the client recovered the queue").isZero();
         }
