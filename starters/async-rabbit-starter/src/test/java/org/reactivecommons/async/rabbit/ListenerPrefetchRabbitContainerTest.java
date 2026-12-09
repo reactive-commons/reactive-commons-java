@@ -4,6 +4,7 @@ import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.HandlerRegistry;
 import org.reactivecommons.async.rabbit.RabbitScenarioSupport.Scenario;
@@ -32,6 +33,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.ListenComma
  * which must be at least 1.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ListenerPrefetchRabbitContainerTest {
 
@@ -51,7 +53,7 @@ class ListenerPrefetchRabbitContainerTest {
     @Test
     void theDefaultPrefetchBoundsTheUnacknowledgedDeliveries() throws Exception {
         String outcome = unacknowledgedWith("pfd", null);
-        System.out.printf("[REAL BROKER] default prefetchCount: %s%n", outcome);
+        log.info("[REAL BROKER] default prefetchCount: {}", outcome);
         assertThat(outcome).isEqualTo("unacknowledged=250, consumers=1");
     }
 
@@ -62,7 +64,7 @@ class ListenerPrefetchRabbitContainerTest {
     @Test
     void aZeroPrefetchCountIsRejectedAtStartup() throws Exception {
         String outcome = unacknowledgedWith("pfz", "0");
-        System.out.printf("[REAL BROKER] prefetchCount 0: %s%n", outcome);
+        log.info("[REAL BROKER] prefetchCount 0: {}", outcome);
         assertThat(outcome).startsWith("the application did not start: java.lang.IllegalArgumentException: "
                 + "prefetchCount must be at least 1");
     }
@@ -70,7 +72,7 @@ class ListenerPrefetchRabbitContainerTest {
     @Test
     void aNegativePrefetchCountIsRejectedAtStartup() throws Exception {
         String outcome = unacknowledgedWith("pfn", "-1");
-        System.out.printf("[REAL BROKER] prefetchCount -1: %s%n", outcome);
+        log.info("[REAL BROKER] prefetchCount -1: {}", outcome);
         assertThat(outcome).startsWith("the application did not start: java.lang.IllegalArgumentException: "
                 + "prefetchCount must be at least 1");
     }

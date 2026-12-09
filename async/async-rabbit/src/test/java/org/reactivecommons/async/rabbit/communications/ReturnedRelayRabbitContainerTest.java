@@ -5,6 +5,7 @@ import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.Delivery;
 import com.rabbitmq.client.GetResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * returned, not as published.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ReturnedRelayRabbitContainerTest {
 
@@ -108,9 +110,9 @@ class ReturnedRelayRabbitContainerTest {
                 .onErrorResume(Mono::just)
                 .block();
 
-        System.out.printf("[REAL BROKER] consumed message %s=%s, relay to an unbound routing key: %s%n",
-                DELIVERY_TAG_HEADER, received.getProperties().getHeaders().get(DELIVERY_TAG_HEADER),
-                relayError == null ? "reported as published" : relayError);
+        log.info("[REAL BROKER] consumed message {}={}, relay to an unbound routing key: {}", DELIVERY_TAG_HEADER,
+                received.getProperties().getHeaders().get(DELIVERY_TAG_HEADER),
+                relayError == null ? "reported as published" : relayError.toString());
         assertThat(relayError).as("a relayed message the broker returned")
                 .isInstanceOf(SendFailureReturnedException.class);
     }

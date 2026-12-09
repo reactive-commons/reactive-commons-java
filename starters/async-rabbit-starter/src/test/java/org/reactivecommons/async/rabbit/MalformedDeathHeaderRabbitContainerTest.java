@@ -7,6 +7,7 @@ import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.ListenEvent
  * flight on its channel, and loops while the handler of such a message fails.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class MalformedDeathHeaderRabbitContainerTest {
 
@@ -111,8 +113,8 @@ class MalformedDeathHeaderRabbitContainerTest {
             }
 
             await().atMost(Duration.ofSeconds(15)).until(() -> HANDLED.size() >= 5 && FAILURES.get() >= 5);
-            System.out.printf("[REAL BROKER] events handled: %s, attempts of the failing one=%d, listener "
-                    + "restarts=%d%n", HANDLED, FAILURES.get(), restarts.get());
+            log.info("[REAL BROKER] events handled: {}, attempts of the failing one={}, listener restarts={}", HANDLED,
+                    FAILURES.get(), restarts.get());
 
             assertThat(HANDLED).as("events handled by the listener")
                     .containsExactlyInAnyOrder("int-count", "not-a-list", "not-a-table", "well-formed",

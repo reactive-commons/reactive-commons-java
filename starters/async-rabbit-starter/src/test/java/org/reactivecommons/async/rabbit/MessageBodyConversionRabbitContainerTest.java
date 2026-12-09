@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
 import org.reactivecommons.api.domain.DomainEvent;
@@ -40,6 +41,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * converting the tree afterward) parses every message twice, which costs CPU and garbage in proportion to its size.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class MessageBodyConversionRabbitContainerTest {
 
@@ -111,8 +113,8 @@ class MessageBodyConversionRabbitContainerTest {
                     .block(Duration.ofSeconds(30));
             await().atMost(Duration.ofSeconds(30)).until(() -> RECEIVED.size() == 3);
 
-            System.out.printf("[REAL BROKER] event, command and query handled with %s: %d JSON objects built as "
-                    + "trees to convert them%n", RECEIVED, NODES.objects.get());
+            log.info("[REAL BROKER] event, command and query handled with {}: {} JSON objects built as trees to "
+                    + "convert them", RECEIVED, NODES.objects.get());
             assertThat(RECEIVED).as("data received by the handlers").hasSize(3).containsOnly(payload);
             assertThat(reply).as("reply to the query").isEqualTo("ok");
             assertThat(NODES.objects.get()).as("JSON objects built as trees to convert the messages").isZero();

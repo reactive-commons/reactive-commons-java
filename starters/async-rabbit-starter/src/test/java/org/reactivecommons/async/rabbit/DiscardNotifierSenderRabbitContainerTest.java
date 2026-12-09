@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.commons.DiscardNotifier;
 import org.reactivecommons.async.rabbit.config.props.AsyncPropsDomain;
@@ -50,6 +51,7 @@ import static org.awaitility.Awaitility.await;
         ReactiveCommonsConfig.class,
         ReactiveCommonsListenersConfig.class
 })
+@Slf4j
 class DiscardNotifierSenderRabbitContainerTest {
 
     private static final int CHANNELS_PER_SENDER = 5;
@@ -84,9 +86,8 @@ class DiscardNotifierSenderRabbitContainerTest {
         int secondChannels = RabbitScenarioSupport.settledChannels(RABBIT, "tc-second-");
         int thirdChannels = RabbitScenarioSupport.settledChannels(RABBIT, "tc-third-");
 
-        System.out.printf("[REAL BROKER] channels per connection: default domain (app)=%d, second=%d, third=%d "
-                        + "(one sender = %d channels)%n",
-                appChannels, secondChannels, thirdChannels, CHANNELS_PER_SENDER);
+        log.info("[REAL BROKER] channels per connection: default domain (app)={}, second={}, third={} (one sender = "
+                + "{} channels)", appChannels, secondChannels, thirdChannels, CHANNELS_PER_SENDER);
 
         // Each domain owns exactly one sender, and the discard notifier of the three domains reuses the one of the
         // default domain instead of creating its own.

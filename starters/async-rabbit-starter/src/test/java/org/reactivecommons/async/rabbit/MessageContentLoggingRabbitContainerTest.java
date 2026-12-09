@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class MessageContentLoggingRabbitContainerTest {
 
@@ -122,8 +124,8 @@ class MessageContentLoggingRabbitContainerTest {
                     .until(() -> FAILURES.get() >= 3 && logs.stream().anyMatch(line -> line.contains(unroutableId)));
 
             List<String> withWholeBody = logs.stream().filter(line -> line.contains(END_OF_BODY)).toList();
-            System.out.printf("[REAL BROKER] handler failures=%d, log records=%d, records with the whole body=%d, "
-                            + "largest record=%d chars%n", FAILURES.get(), logs.size(), withWholeBody.size(),
+            log.info("[REAL BROKER] handler failures={}, log records={}, records with the whole body={}, largest "
+                    + "record={} chars", FAILURES.get(), logs.size(), withWholeBody.size(),
                     logs.stream().mapToInt(String::length).max().orElse(0));
 
             assertThat(FAILURES.get()).as("deliveries retried after their handler failed").isGreaterThanOrEqualTo(3);

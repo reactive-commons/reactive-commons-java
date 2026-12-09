@@ -1,5 +1,6 @@
 package org.reactivecommons.async.commons.utils.matcher;
 
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 class KeyMatcherPerformanceWildcardTest {
 
 
@@ -61,9 +63,9 @@ class KeyMatcherPerformanceWildcardTest {
 
         final long total = end - init;
         final double microsPerLookup = ((total + 0.0) / testResultList.size()) * 1000;
-        System.out.println("Performed Lookups: " + testResultList.size());
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per lookup: " + microsPerLookup + "us");
+        log.info("Performed Lookups: {}", testResultList.size());
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per lookup: {}us", microsPerLookup);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerLookup).isLessThan(30);
         }

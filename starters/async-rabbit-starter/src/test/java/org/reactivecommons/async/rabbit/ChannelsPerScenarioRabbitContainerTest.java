@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.testcontainers.junit.jupiter.Container;
@@ -23,6 +24,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * <p>Every scenario is started with its own connection names, so the broker tells them apart. The documented
  * values are printed next to the measured ones. The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ChannelsPerScenarioRabbitContainerTest {
 
@@ -72,13 +74,13 @@ class ChannelsPerScenarioRabbitContainerTest {
             results.add(measure(scenario));
         }
 
-        System.out.println("[REAL BROKER] channels per connection (documented -> measured)");
+        log.info("[REAL BROKER] channels per connection (documented -> measured)");
         for (Measured m : results) {
             Scenario s = m.scenario();
-            System.out.printf("[REAL BROKER] %-62s app %2d -> %2d (%d connections)%s%n", s.description(),
-                    s.documentedApp(), m.app(), m.appConnections(), s.twoDomains()
-                            ? String.format("   additional %2d -> %2d (%d connections)", s.documentedExtra(),
-                            m.extra(), m.extraConnections()) : "");
+            String additional = s.twoDomains() ? String.format("   additional %2d -> %2d (%d connections)",
+                    s.documentedExtra(), m.extra(), m.extraConnections()) : "";
+            log.info("[REAL BROKER] {}", String.format("%-62s app %2d -> %2d (%d connections)%s", s.description(),
+                    s.documentedApp(), m.app(), m.appConnections(), additional));
         }
 
         // Never more channels than documented, and the default domain does not carry extra senders for the discard

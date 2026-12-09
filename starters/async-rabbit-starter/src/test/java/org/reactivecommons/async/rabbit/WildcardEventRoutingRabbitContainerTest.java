@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -30,6 +31,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * handled once, by the most specific handler (an exact name, then {@code *}, then {@code #}).
  * The test is skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class WildcardEventRoutingRabbitContainerTest {
 
@@ -71,7 +73,7 @@ class WildcardEventRoutingRabbitContainerTest {
             // a late duplicate delivery would show up meanwhile
             await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> true);
 
-            System.out.printf("[REAL BROKER] handlers per event: %s%n", HANDLED);
+            log.info("[REAL BROKER] handlers per event: {}", HANDLED);
             assertThat(HANDLED).containsOnly(
                     Map.entry("wcr.order.created", List.of("exact")),
                     Map.entry("wcr.user.created", List.of("single word")),

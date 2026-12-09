@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.DynamicRegistry;
 import org.reactivecommons.async.api.HandlerRegistry;
@@ -27,6 +28,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.ListenEvent
  * topology again): the event must stay unbound, otherwise its messages arrive again although nobody asked for them.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class StoppedEventListeningRabbitContainerTest {
 
@@ -65,7 +67,7 @@ class StoppedEventListeningRabbitContainerTest {
             await().atMost(Duration.ofSeconds(30)).until(() -> boundEvents().contains(KEPT));
             List<String> bound = boundEvents();
 
-            System.out.printf("[REAL BROKER] events bound once the listener restarted: %s%n", bound);
+            log.info("[REAL BROKER] events bound once the listener restarted: {}", bound);
             assertThat(bound).as("events bound once the listener restarted").contains(KEPT).doesNotContain(STOPPED);
         }
     }

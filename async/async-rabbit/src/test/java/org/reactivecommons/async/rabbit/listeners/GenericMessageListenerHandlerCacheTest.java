@@ -8,6 +8,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.handlers.DomainEventHandler;
 import org.reactivecommons.async.api.handlers.registered.RegisteredEventListener;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.when;
 /**
  * The handlers a listener resolves per routing key, and the time a delivery waits for a handler thread.
  */
+@Slf4j
 class GenericMessageListenerHandlerCacheTest {
 
     private final Receiver receiver = mock(Receiver.class);
@@ -67,8 +69,7 @@ class GenericMessageListenerHandlerCacheTest {
 
         verify(channel, timeout(20_000).times(routingKeys)).basicAck(anyLong(), any(Boolean.class));
         int cached = listener.cachedHandlers();
-        System.out.println("handlers cached for " + routingKeys + " routing keys: " + cached + ", resolutions: "
-                + resolutions.get());
+        log.info("handlers cached for {} routing keys: {}, resolutions: {}", routingKeys, cached, resolutions.get());
 
         assertThat(cached).as("bounded cache").isLessThanOrEqualTo(1_000);
     }

@@ -5,6 +5,7 @@ import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.Recoverable;
 import com.rabbitmq.client.ShutdownSignalException;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,7 @@ import static org.reactivecommons.async.commons.Headers.CORRELATION_ID;
  * connection, so the consumer must not stay subscribed to a dead channel.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ReceiverChannelErrorRabbitContainerTest {
 
@@ -110,8 +112,8 @@ class ReceiverChannelErrorRabbitContainerTest {
 
             String outcome = termination.completeOnTimeout("still subscribed", 5, TimeUnit.SECONDS).get();
             ShutdownSignalException closeReason = consumingChannel.get().getCloseReason();
-            System.out.printf("[REAL BROKER] consumer after a channel error: %s (channel open: %s, close reason: "
-                    + "%s)%n", outcome, consumingChannel.get().isOpen(), closeReason);
+            log.info("[REAL BROKER] consumer after a channel error: {} (channel open: {}, close reason: {})", outcome,
+                    consumingChannel.get().isOpen(), String.valueOf(closeReason));
             assertThat(consumingChannel.get().isOpen()).as("channel closed by the broker").isFalse();
             assertThat(closeReason.isHardError()).as("a channel error, not a connection error").isFalse();
             assertThat(outcome).as("consumer of the dead channel").startsWith("error: ")
@@ -153,8 +155,8 @@ class ReceiverChannelErrorRabbitContainerTest {
                     .timeout(Duration.ofSeconds(5), Mono.just("not received"))
                     .block();
 
-            System.out.printf("[REAL BROKER] reply after a channel error on the reply listener: %s (consuming "
-                    + "channels: %d, consumers: %d)%n", outcome, consumingChannels.size(), consumersOf(replyQueue));
+            log.info("[REAL BROKER] reply after a channel error on the reply listener: {} (consuming channels: {}, "
+                    + "consumers: {})", outcome, consumingChannels.size(), consumersOf(replyQueue));
             assertThat(outcome).as("reply sent after the channel error").isEqualTo("received");
             assertThat(consumersOf(replyQueue)).as("consumers of the reply queue").isEqualTo(1);
         } finally {
@@ -193,8 +195,8 @@ class ReceiverChannelErrorRabbitContainerTest {
             publish("after the channel error");
             await().atMost(Duration.ofSeconds(5)).until(() -> received.get() >= 1);
             int consumers = consumersOf(queue);
-            System.out.printf("[REAL BROKER] queue listener after a channel error: consuming channels=%d, "
-                    + "consumers=%d, received=%d%n", consumingChannels.size(), consumers, received.get());
+            log.info("[REAL BROKER] queue listener after a channel error: consuming channels={}, consumers={}, "
+                    + "received={}", consumingChannels.size(), consumers, received.get());
             assertThat(consumingChannels).as("channels of the listener: the first one and its single restart")
                     .hasSize(2);
             assertThat(consumers).as("consumers of the queue").isEqualTo(1);

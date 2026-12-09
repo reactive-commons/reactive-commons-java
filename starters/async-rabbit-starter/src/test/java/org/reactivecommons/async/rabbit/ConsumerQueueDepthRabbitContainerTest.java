@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -34,6 +35,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * Drives a REAL broker: the depth of the consumed queue is exported as a gauge, read with a passive declare. One
  * handler is held so the backlog stays in the queue (the prefetch is 1), then released and the gauge falls to zero.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ConsumerQueueDepthRabbitContainerTest {
 
@@ -48,32 +50,32 @@ class ConsumerQueueDepthRabbitContainerTest {
         try (AnnotationConfigApplicationContext context = RabbitScenarioSupport.startWithHandlers(RABBIT,
                 new Scenario("qd", false, true), BlockingHandler.class, SendEvents.class, ListenEvents.class,
                 SmallPrefetch.class)) {
-            System.out.println("[REAL BROKER] context started");
+            log.info("[REAL BROKER] context started");
             RabbitScenarioSupport.awaitConsumers(RABBIT, QUEUE);
-            System.out.println("[REAL BROKER] consumer registered");
+            log.info("[REAL BROKER] consumer registered");
             MeterRegistry registry = context.getBean(MeterRegistry.class);
             DomainEventBus eventBus = context.getBean(DomainEventBus.class);
 
             assertThat(eventually(() -> depth(registry) == 0.0, Duration.ofSeconds(15)))
                     .as("the gauge is exported and the empty queue reads 0").isTrue();
-            System.out.println("[REAL BROKER] gauge exported, empty queue depth=0");
+            log.info("[REAL BROKER] gauge exported, empty queue depth=0");
 
             for (int i = 0; i < 5; i++) {
                 Mono.from(eventBus.emit(new DomainEvent<>("scenario.event", "qd-" + i + "-" + UUID.randomUUID(),
                         Map.of("i", i)))).block(Duration.ofSeconds(10));
             }
-            System.out.println("[REAL BROKER] published 5 events");
+            log.info("[REAL BROKER] published 5 events");
 
             // prefetch 1: one delivery is held by the handler, the other four stay ready in the queue
             assertThat(eventually(() -> depth(registry) >= 1.0, Duration.ofSeconds(15)))
                     .as("the backlog in the queue is exported, depth was " + depth(registry)).isTrue();
-            System.out.println("[REAL BROKER] backlog exported, depth=" + depth(registry));
+            log.info("[REAL BROKER] backlog exported, depth={}", depth(registry));
 
             BlockingHandler.RELEASE.countDown();
 
             assertThat(eventually(() -> depth(registry) == 0.0, Duration.ofSeconds(15)))
                     .as("the queue drains once the handler is released").isTrue();
-            System.out.println("[REAL BROKER] queue drained");
+            log.info("[REAL BROKER] queue drained");
         }
     }
 

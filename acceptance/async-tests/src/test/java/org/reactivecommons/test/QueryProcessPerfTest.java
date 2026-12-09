@@ -1,5 +1,6 @@
 package org.reactivecommons.test;
 
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.api.AsyncQuery;
@@ -23,6 +24,7 @@ import java.util.stream.IntStream;
 
 import static reactor.core.publisher.Flux.range;
 
+@Slf4j
 @SpringBootTest
 class QueryProcessPerfTest {
 
@@ -57,10 +59,10 @@ class QueryProcessPerfTest {
 
     private void assertMessageThroughput(long total, long messageCount, int reqMicrosPerMessage) {
         final double microsPerMessage = ((total + 0.0) / messageCount) * 1000;
-        System.out.println("Message count: " + messageCount);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
-        System.out.println("Throughput: " + Math.round(messageCount / (total / 1000.0)) + " Msg/Seg");
+        log.info("Message count: {}", messageCount);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
+        log.info("Throughput: {} Msg/Seg", Math.round(messageCount / (total / 1000.0)));
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(reqMicrosPerMessage);
         }

@@ -2,6 +2,7 @@ package org.reactivecommons.async.rabbit;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -35,6 +36,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendDirect;
  * the alerts on it would follow the clock instead of the handlers.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class HandlerTimingRabbitContainerTest {
 
@@ -77,8 +79,9 @@ class HandlerTimingRabbitContainerTest {
 
             double executionSeconds = totalSeconds(registry, EXECUTION);
             double latencySeconds = totalSeconds(registry, LATENCY);
-            System.out.printf("[REAL BROKER] command handled while the clock was stepped %s forward: handler "
-                    + "execution %.3f s, handler latency %.3f s%n", CLOCK_STEP, executionSeconds, latencySeconds);
+            log.info("[REAL BROKER] command handled while the clock was stepped {} forward: handler execution {} s, "
+                    + "handler latency {} s", CLOCK_STEP, String.format("%.3f", executionSeconds),
+                    String.format("%.3f", latencySeconds));
             assertThat(executionSeconds).as("execution of the handler, in seconds").isLessThan(10);
             assertThat(latencySeconds).as("latency of the handler, in seconds").isLessThan(10);
         }

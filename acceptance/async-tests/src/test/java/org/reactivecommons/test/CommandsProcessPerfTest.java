@@ -1,5 +1,6 @@
 package org.reactivecommons.test;
 
+import lombok.extern.slf4j.Slf4j;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.Command;
@@ -23,6 +24,7 @@ import java.util.concurrent.Semaphore;
 
 import static reactor.core.publisher.Flux.range;
 
+@Slf4j
 @SpringBootTest
 class CommandsProcessPerfTest {
 
@@ -43,7 +45,7 @@ class CommandsProcessPerfTest {
         final long init_p = System.currentTimeMillis();
         createMessages(MESSAGE_COUNT);
         final long end_p = System.currentTimeMillis() - init_p;
-        System.out.println("Total Publication Time: " + end_p + "ms");
+        log.info("Total Publication Time: {}ms", end_p);
 
         latch.countDown();
         final long init = System.currentTimeMillis();
@@ -52,9 +54,9 @@ class CommandsProcessPerfTest {
 
         final long total = end - init;
         final double microsPerMessage = ((total + 0.0) / MESSAGE_COUNT) * 1000;
-        System.out.println("Message count: " + MESSAGE_COUNT);
-        System.out.println("Total Execution Time: " + total + "ms");
-        System.out.println("Microseconds per message: " + microsPerMessage + "us");
+        log.info("Message count: {}", MESSAGE_COUNT);
+        log.info("Total Execution Time: {}ms", total);
+        log.info("Microseconds per message: {}us", microsPerMessage);
         if (System.getProperty("env.ci") == null) {
             Assertions.assertThat(microsPerMessage).isLessThan(140);
         }
@@ -67,7 +69,7 @@ class CommandsProcessPerfTest {
             return gateway.sendCommand(command, appName).doOnSuccess(_v -> semaphore.release()).thenReturn(value);
         }).subscribe();
 
-        System.out.println("Wait for publish");
+        log.info("Wait for publish");
         semaphore.acquire(count);
     }
 

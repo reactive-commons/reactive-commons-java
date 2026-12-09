@@ -1,5 +1,6 @@
 package org.reactivecommons.async.rabbit;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.api.domain.DomainEvent;
 import org.reactivecommons.api.domain.DomainEventBus;
@@ -41,6 +42,7 @@ import static org.reactivecommons.async.rabbit.RabbitScenarioSupport.SendEvents;
  * </ul>
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class UnroutableNotifierRabbitContainerTest {
 
@@ -97,7 +99,7 @@ class UnroutableNotifierRabbitContainerTest {
             emitUnroutable(context.getBean(DomainEventBus.class));
 
             await().atMost(Duration.ofSeconds(10)).until(() -> !HANDLER_THREADS.isEmpty());
-            System.out.printf("[REAL BROKER] unroutable messages received by the handler listening second: %d%n",
+            log.info("[REAL BROKER] unroutable messages received by the handler listening second: {}",
                     HANDLER_THREADS.size());
             assertThat(HANDLER_THREADS).as("unroutable messages received by the handler listening second")
                     .hasSize(1);
@@ -133,8 +135,8 @@ class UnroutableNotifierRabbitContainerTest {
             await().atMost(Duration.ofSeconds(10)).pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(5))
                     .until(() -> unroutableMillis.get() >= 0);
 
-            System.out.printf("[REAL BROKER] blocking unroutable handler ran on %s; returned event completed in %d "
-                    + "ms; 20 events confirmed in %d ms%n", HANDLER_THREADS, unroutableMillis.get(), confirmsMillis);
+            log.info("[REAL BROKER] blocking unroutable handler ran on {}; returned event completed in {} ms; 20 "
+                    + "events confirmed in {} ms", HANDLER_THREADS, unroutableMillis.get(), confirmsMillis);
             assertThat(HANDLER_THREADS).as("threads that ran the unroutable handler").singleElement()
                     .satisfies(thread -> assertThat(thread).doesNotStartWith("multiThreadIoEventLoopGroup")
                             .doesNotStartWith("AMQP Connection"));

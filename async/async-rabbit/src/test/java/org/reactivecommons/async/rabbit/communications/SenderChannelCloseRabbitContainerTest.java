@@ -4,6 +4,7 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.MessageProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the connection meanwhile.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class SenderChannelCloseRabbitContainerTest {
 
@@ -80,8 +82,8 @@ class SenderChannelCloseRabbitContainerTest {
 
             Throwable error = failure.get(10, TimeUnit.SECONDS);
             long millis = closeMillis.get(10, TimeUnit.SECONDS);
-            System.out.printf("[REAL BROKER] flow failed with %s; its channel closed on %s in %d ms%n", error,
-                    closingThread.get(), millis);
+            log.info("[REAL BROKER] flow failed with {}; its channel closed on {} in {} ms", error, closingThread.get(),
+                    millis);
             flow.dispose();
             sender.close();
             assertThat(closingThread.get()).as("thread closing the channel of the failed flow")

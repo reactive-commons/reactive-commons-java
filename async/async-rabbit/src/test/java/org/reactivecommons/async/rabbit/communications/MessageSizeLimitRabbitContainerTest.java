@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.communications;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ import static org.awaitility.Awaitility.await;
  * oversized message must be rejected before it is written, and the other messages must not be affected.
  * The tests are skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class MessageSizeLimitRabbitContainerTest {
 
@@ -108,8 +110,8 @@ class MessageSizeLimitRabbitContainerTest {
 
         Flux.merge(smallMessages, oversized).blockLast(Duration.ofSeconds(60));
 
-        System.out.printf("[REAL BROKER] oversized message error=%s, small messages acked=%d failed=%d, confirm "
-                        + "flow failures=%d%n", oversizedError.get(), acked.get(), failed.get(),
+        log.info("[REAL BROKER] oversized message error={}, small messages acked={} failed={}, confirm flow "
+                + "failures={}", oversizedError.get(), acked.get(), failed.get(),
                 messageSender.publisherStatus().consecutiveConfirmFailures());
         assertThat(oversizedError.get()).as("a message that was never published is not an unknown outcome")
                 .isInstanceOf(SendFailureMessageTooLargeException.class)

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.sun.management.ThreadMXBean;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.reactivecommons.async.commons.DiscardNotifier;
 import org.reactivecommons.async.commons.ListenerContext;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.mock;
  * nothing costs CPU and garbage on every message. It is measured on the thread that logs, since the line is not
  * observable when its level is disabled.
  */
+@Slf4j
 class GenericMessageListenerExecutionLogTest {
 
     private static final int MESSAGES = 10_000;
@@ -55,8 +57,8 @@ class GenericMessageListenerExecutionLogTest {
             }
             long bytesPerMessage = (threads.getCurrentThreadAllocatedBytes() - before) / MESSAGES;
 
-            System.out.printf("execution of a message logged at DEBUG while disabled: %d bytes allocated per "
-                    + "message%n", bytesPerMessage);
+            log.info("execution of a message logged at DEBUG while disabled: {} bytes allocated per message",
+                    bytesPerMessage);
             assertThat(bytesPerMessage).as("bytes allocated per message to log its execution at a disabled level")
                     .isLessThan(16);
         } finally {

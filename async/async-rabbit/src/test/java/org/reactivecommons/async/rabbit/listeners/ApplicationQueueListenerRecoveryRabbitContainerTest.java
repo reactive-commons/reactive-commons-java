@@ -3,6 +3,7 @@ package org.reactivecommons.async.rabbit.listeners;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,7 @@ import static org.reactivecommons.async.api.HandlerRegistry.DEFAULT_DOMAIN;
  * one is recovered (see the RabbitMQ Java client guide, "Failure Detection and Recovery Limitations").
  * The test is skipped automatically when Docker is not available.
  */
+@Slf4j
 @Testcontainers(disabledWithoutDocker = true)
 class ApplicationQueueListenerRecoveryRabbitContainerTest {
 
@@ -107,7 +109,7 @@ class ApplicationQueueListenerRecoveryRabbitContainerTest {
         // 1. Healthy: every queue consumes.
         publishToEveryQueue(5);
         awaitReceived(5);
-        System.out.println("[REAL BROKER] consumers before the connection loss: " + consumers());
+        log.info("[REAL BROKER] consumers before the connection loss: {}", consumers());
 
         // 2. The broker closes the connection (e.g. node restart): the client recovers it automatically.
         RABBIT.execInContainer("rabbitmqctl", "close_all_connections", "recovery test");
@@ -118,12 +120,12 @@ class ApplicationQueueListenerRecoveryRabbitContainerTest {
             return queues.stream().allMatch(listing::contains);
         });
         String consumersAfter = consumers();
-        System.out.println("[REAL BROKER] consumers after the recovery: " + consumersAfter);
+        log.info("[REAL BROKER] consumers after the recovery: {}", consumersAfter);
 
         // 3. Every queue keeps consuming.
         publishToEveryQueue(5);
         awaitReceived(10);
-        System.out.println("[REAL BROKER] received per queue: " + received);
+        log.info("[REAL BROKER] received per queue: {}", received);
         assertThat(received.values()).as("messages received by each queue listener")
                 .allSatisfy(count -> assertThat(count.get()).isEqualTo(10));
     }
