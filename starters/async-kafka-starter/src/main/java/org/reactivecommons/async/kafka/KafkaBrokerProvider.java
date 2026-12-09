@@ -22,6 +22,7 @@ import org.reactivecommons.async.kafka.listeners.KafkaListenerSchedulers;
 import org.reactivecommons.async.starter.broker.BrokerProvider;
 import org.reactivecommons.async.starter.config.health.RCHealth;
 import org.reactivecommons.async.starter.exceptions.InvalidConfigurationException;
+import org.reactivecommons.async.starter.props.RetryPolicies;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -105,7 +106,8 @@ public final class KafkaBrokerProvider implements BrokerProvider<AsyncKafkaProps
      * The retry policy of the domain, with the default of {@code maxRetries} resolved: with a DLQ, a failed message
      * is retried {@link #DEFAULT_DLQ_MAX_RETRIES} times; without it, it is retried in place until it succeeds (-1).
      *
-     * @throws InvalidConfigurationException when {@code maxRetries} or {@code retryDelay} is out of range
+     * @throws InvalidConfigurationException when {@code maxRetries}, {@code retryDelay} or the backoff
+     *                                       ({@code retryDelayMultiplier}, {@code maxRetryDelay}) is out of range
      */
     static RetryPolicy retryPolicy(String domain, AsyncKafkaProps props) {
         int maxRetries = props.getMaxRetries();
@@ -122,7 +124,8 @@ public final class KafkaBrokerProvider implements BrokerProvider<AsyncKafkaProps
         if (withDLQRetry && maxRetries == -1) {
             maxRetries = DEFAULT_DLQ_MAX_RETRIES;
         }
-        return new RetryPolicy(withDLQRetry, maxRetries, retryDelay);
+        return RetryPolicies.of(domain, withDLQRetry, maxRetries, retryDelay, props.getRetryDelayMultiplier(),
+                props.getMaxRetryDelay());
     }
 
     public String domain() {

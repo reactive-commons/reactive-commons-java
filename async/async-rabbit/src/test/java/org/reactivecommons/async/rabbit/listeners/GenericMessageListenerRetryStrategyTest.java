@@ -132,6 +132,29 @@ class GenericMessageListenerRetryStrategyTest {
     }
 
     @Test
+    void theDelayOfTheLocalRetriesGrowsWithABackoff() throws Exception {
+        stubCollaborators(Mono.empty());
+        when(receiver.consumeManualAck(anyString(), any(ConsumeOptions.class)))
+                .thenReturn(Flux.just(delivery(null)).concatWith(Flux.never()));
+        List<Long> attempts = new CopyOnWriteArrayList<>();
+
+        // waits 100 ms, then 300 ms, then 900 ms
+        new HangingListener(listener(null), new RetryPolicy(false, 3, 100, 3, 1000), discardNotifier, errorReporter,
+                message -> Mono.defer(() -> {
+                    attempts.add(System.nanoTime());
+                    return Mono.error(new IllegalStateException("transient failure"));
+                })).startListener();
+
+        verify(channel, timeout(5_000)).basicAck(DELIVERY_TAG, false);
+        verify(discardNotifier).tryNotifyDiscard(any(Message.class));
+        assertThat(attempts).as("first attempt + 3 local retries").hasSize(4);
+        assertThat(Duration.ofNanos(attempts.get(1) - attempts.get(0))).isBetween(Duration.ofMillis(100),
+                Duration.ofMillis(300));
+        assertThat(Duration.ofNanos(attempts.get(2) - attempts.get(1))).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+        assertThat(Duration.ofNanos(attempts.get(3) - attempts.get(2))).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+    }
+
+    @Test
     void dlqRetryRejectsTheMessageToTheDlqWhileBelowTheLimit() throws Exception {
         start(true, -1, delivery(9L)); // -1 means 10 retries with DLQ
 
@@ -258,6 +281,16 @@ class GenericMessageListenerRetryStrategyTest {
     }
 
     @Test
+    void theGrowingDelaysOfABackoffCountTowardsTheConsumerTimeout() {
+        // 40 retries: 1 + 2 + 4 + 8 + 16 + 32 s, then 34 x 60 s = 35 minutes 3 seconds
+        assertThat(startupWarnings(new RetryPolicy(false, 40, 1_000, 2, 60_000), null))
+                .singleElement().satisfies(warning -> assertThat(warning)
+                        .contains("PT35M3S", "retryDelayMultiplier 2.0", "maxRetryDelay PT1M"));
+        // the same retries at a fixed delay: 40 s
+        assertThat(startupWarnings(false, 40, 1_000, null)).isEmpty();
+    }
+
+    @Test
     void shortLocalRetriesAndOtherStrategiesAreNotReported() {
         assertThat(startupWarnings(false, 3, RETRY_DELAY, null)).as("short local retries").isEmpty();
         assertThat(startupWarnings(false, -1, 30_000, null)).as("requeued retries").isEmpty();
@@ -266,6 +299,10 @@ class GenericMessageListenerRetryStrategyTest {
 
     private List<String> startupWarnings(boolean withDLQRetry, long maxRetries, int retryDelay,
                                          Duration handlerTimeout) {
+        return startupWarnings(new RetryPolicy(withDLQRetry, maxRetries, retryDelay), handlerTimeout);
+    }
+
+    private List<String> startupWarnings(RetryPolicy retryPolicy, Duration handlerTimeout) {
         lenient().when(receiver.consumeManualAck(anyString(), any(ConsumeOptions.class))).thenReturn(Flux.never());
         Logger logger = (Logger) LoggerFactory.getLogger(GenericMessageListener.class);
         ListAppender<ILoggingEvent> logged = new ListAppender<>();
@@ -273,7 +310,7 @@ class GenericMessageListenerRetryStrategyTest {
         logger.addAppender(logged);
         FailingListener listener = new FailingListener(new ReactiveMessageListener(receiver, topologyCreator, 250, 250,
                 new SubscriberRegistry(), registry, DOMAIN, handlerTimeout),
-                new RetryPolicy(withDLQRetry, maxRetries, retryDelay), discardNotifier, errorReporter, handlerCalls);
+                retryPolicy, discardNotifier, errorReporter, handlerCalls);
         try {
             listener.startListener();
         } finally {
@@ -409,8 +446,13 @@ class GenericMessageListenerRetryStrategyTest {
 
         HangingListener(ReactiveMessageListener listener, long maxRetries, DiscardNotifier discardNotifier,
                         CustomReporter errorReporter, Function<Message, Mono<Object>> handler) {
-            super(new ListenerContext<>(listener, null, null, new RetryPolicy(false, maxRetries, RETRY_DELAY), false,
-                    discardNotifier, errorReporter), QUEUE, "command");
+            this(listener, new RetryPolicy(false, maxRetries, RETRY_DELAY), discardNotifier, errorReporter, handler);
+        }
+
+        HangingListener(ReactiveMessageListener listener, RetryPolicy retryPolicy, DiscardNotifier discardNotifier,
+                        CustomReporter errorReporter, Function<Message, Mono<Object>> handler) {
+            super(new ListenerContext<>(listener, null, null, retryPolicy, false, discardNotifier, errorReporter),
+                    QUEUE, "command");
             this.handler = handler;
         }
 

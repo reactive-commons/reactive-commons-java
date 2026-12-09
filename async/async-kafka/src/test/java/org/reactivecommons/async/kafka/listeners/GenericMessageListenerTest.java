@@ -4,6 +4,8 @@ import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -334,6 +336,28 @@ class GenericMessageListenerTest {
         sampleListener.stop();
     }
 
+    @Test
+    void shouldGrowTheDelayBetweenTheRetriesOfAMessageWithABackoff() {
+        // Arrange: waits 100 ms, then 300 ms, then 900 ms
+        List<Long> attempts = new CopyOnWriteArrayList<>();
+        ReceiverOffset offset = givenAReceivedMessage();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, 3, 100, 3, 1000), mock(DiscardNotifier.class), reporter()), message -> {
+            attempts.add(System.nanoTime());
+            return Mono.error(new IllegalStateException("transient failure"));
+        });
+        // Act
+        sampleListener.startListener(topologyCreator);
+        // Assert
+        verify(offset, timeout(TIMEOUT.toMillis())).acknowledge();
+        assertThat(attempts).as("first attempt + 3 retries").hasSize(4);
+        assertThat(Duration.ofNanos(attempts.get(1) - attempts.get(0))).isBetween(Duration.ofMillis(100),
+                Duration.ofMillis(300));
+        assertThat(Duration.ofNanos(attempts.get(2) - attempts.get(1))).isGreaterThanOrEqualTo(Duration.ofMillis(300));
+        assertThat(Duration.ofNanos(attempts.get(3) - attempts.get(2))).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+        sampleListener.stop();
+    }
+
     /**
      * The discard notifier publishes a new event built from the message: it gets the headers of the DLQ through the
      * subscriber context.
@@ -417,6 +441,31 @@ class GenericMessageListenerTest {
         // Assert: delivered again after the restart, not skipped
         verify(offset, never()).acknowledge();
         sampleListener.stop();
+    }
+
+    @ParameterizedTest(name = "maxRetries={0}")
+    @ValueSource(longs = {-1, 5})
+    void shouldDrainWithoutWaitingOutTheDelayBeforeTheNextRetry(long maxRetries) {
+        // Arrange: a backoff whose next wait is a minute
+        ReceiverOffset offset = givenAReceivedMessage();
+        AtomicInteger attempts = new AtomicInteger();
+        SampleListener sampleListener = new SampleListener(receiver, new ListenerSettings(
+                new RetryPolicy(false, maxRetries, 60_000, 2, 600_000), mock(DiscardNotifier.class), reporter()),
+                message -> {
+                    attempts.incrementAndGet();
+                    return Mono.error(new IllegalStateException("dependency down"));
+                });
+        sampleListener.startListener(topologyCreator);
+        await().atMost(TIMEOUT).until(() -> attempts.get() >= 1);
+        // Act
+        StepVerifier.create(sampleListener.drain()).expectComplete().verify(TIMEOUT);
+        // Assert: not retried again, and delivered again after the restart, not discarded
+        try {
+            assertThat(attempts).hasValue(1);
+            verify(offset, never()).acknowledge();
+        } finally {
+            sampleListener.stop();
+        }
     }
 
     @Test
